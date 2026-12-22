@@ -3,6 +3,7 @@ package com.workoutdone.rpgym.health.summary.domain;
 import com.workoutdone.rpgym.common.exception.BaseException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -56,6 +57,28 @@ public class GoalMetricValue {
 
     public BigDecimal getTargetValue() {
         return targetValue;
+    }
+
+    public BigDecimal getAchievedValue() {
+        return achievedValue;
+    }
+
+    public String getUnit() {
+        return unit;
+    }
+
+    /**
+     * 달성률(%). 0~100 정수로, 소수점은 버린다.
+     * 반올림하면 99.6%가 100으로 보여 달성 여부(isAchieved)와 어긋난다.
+     * 목표가 0이면 이미 달성한 것으로 보고 100을 준다.
+     */
+    public int getAchievementRate() {
+        if (achieved) {
+            return 100;
+        }
+        return achievedValue.multiply(BigDecimal.valueOf(100))
+                .divide(targetValue, 0, RoundingMode.DOWN)
+                .intValue();
     }
 
     public boolean isAchieved() {

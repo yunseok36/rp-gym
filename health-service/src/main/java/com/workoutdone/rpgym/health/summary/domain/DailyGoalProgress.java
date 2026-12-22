@@ -86,6 +86,18 @@ public class DailyGoalProgress extends BaseCreatedUpdatedEntity {
         return goalMetricValue.getTargetValue();
     }
 
+    public BigDecimal getAchievedValue() {
+        return goalMetricValue.getAchievedValue();
+    }
+
+    public String getUnit() {
+        return goalMetricValue.getUnit();
+    }
+
+    public int getAchievementRate() {
+        return goalMetricValue.getAchievementRate();
+    }
+
     public boolean isAchieved() {
         return goalMetricValue.isAchieved();
     }

@@ -2,6 +2,8 @@ package com.workoutdone.rpgym.health.summary.domain;
 
 import com.workoutdone.rpgym.common.exception.BaseException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 
@@ -54,5 +56,22 @@ class GoalMetricValueTest {
 
         assertThat(updated.isAchieved()).isTrue();
         assertThat(updated.getShortageValue()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @ParameterizedTest(name = "목표 {0}, 달성 {1} -> {2}%")
+    @CsvSource({
+            "5000, 0, 0",
+            "5000, 3100, 62",
+            "3, 1, 33",
+            "5000, 4999, 99",
+            "5000, 5000, 100",
+            "5000, 12000, 100",
+            "0, 0, 100",
+            "0, 10, 100"
+    })
+    void 달성률은_소수점을_버리고_100을_넘지_않는다(BigDecimal target, BigDecimal achieved, int expectedRate) {
+        GoalMetricValue value = GoalMetricValue.of(target, achieved, MetricType.STEPS);
+
+        assertThat(value.getAchievementRate()).isEqualTo(expectedRate);
     }
 }
