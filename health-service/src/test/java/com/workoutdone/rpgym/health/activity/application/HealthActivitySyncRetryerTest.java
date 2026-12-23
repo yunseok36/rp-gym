@@ -25,7 +25,7 @@ class HealthActivitySyncRetryerTest {
 
     private final HealthActivityService service = mock(HealthActivityService.class);
     private final DailyProgressUpdatePort port = mock(DailyProgressUpdatePort.class);
-    private final HealthActivitySyncRetryer retryer = new HealthActivitySyncRetryer(service, port);
+    private final HealthActivitySyncRetryer retryer = new HealthActivitySyncRetryer(service, port, new ConflictRetrier());
 
     private final SyncHealthActivityCommand command = new SyncHealthActivityCommand(
             UUID.randomUUID(), Instant.parse("2026-12-22T03:00:00Z"), 1000, 10, 50, ActivitySource.HEALTH_CONNECT);
