@@ -4,7 +4,8 @@ import com.workoutdone.rpgym.health.workout.domain.WorkoutType;
 
 import java.util.UUID;
 
-public record RegisterWorkoutCommand(
+/** 운동 한 건의 입력과 수정에 함께 쓴다. */
+public record WorkoutCommand(
         UUID userId,
         UUID workoutId,
         WorkoutType type,

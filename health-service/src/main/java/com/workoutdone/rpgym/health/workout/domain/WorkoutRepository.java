@@ -12,6 +12,8 @@ public interface WorkoutRepository {
 
     Workout save(Workout workout);
 
+    void delete(Workout workout);
+
     Optional<Workout> findById(UUID workoutId);
 
     /** 입력한 순서대로 돌려준다. */
