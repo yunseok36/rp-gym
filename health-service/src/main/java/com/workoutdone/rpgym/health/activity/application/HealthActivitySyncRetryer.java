@@ -1,11 +1,6 @@
 package com.workoutdone.rpgym.health.activity.application;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.hibernate.exception.ConstraintViolationException;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.retry.support.RetryTemplate;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,43 +13,20 @@ import org.springframework.stereotype.Service;
  * <p>목표도 여기서 미리 가져온다. 트랜잭션 안에서 User Service를 기다리면 그동안 DB 커넥션을 붙잡아,
  * User Service가 느려질 때 관계없는 요청까지 커넥션을 얻지 못한다.
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HealthActivitySyncRetryer implements HealthActivitySyncUseCase {
 
-    private static final String UNIQUE_VIOLATION = "23505";
-
     private final HealthActivityService healthActivityService;
     private final DailyProgressUpdatePort dailyProgressUpdatePort;
-
-    private final RetryTemplate retryTemplate = RetryTemplate.builder()
-            .maxAttempts(3)
-            // 충돌한 요청들이 같은 순간에 다시 부딪히지 않게 간격을 무작위로 둔다.
-            .uniformRandomBackoff(20, 100)
-            .retryOn(HealthActivitySyncRetryer::isConflict)
-            .build();
+    private final ConflictRetrier conflictRetrier;
 
     @Override
     public HealthActivitySyncResult sync(SyncHealthActivityCommand command) {
         DailyGoals goals = dailyProgressUpdatePort.loadGoals(command.userId(), command.activityDate());
 
-        return retryTemplate.execute(context -> {
-            if (context.getRetryCount() > 0) {
-                log.info("동시 요청과 충돌해 동기화를 다시 시도한다. userId={} measuredAt={} 재시도={}",
-                        command.userId(), command.measuredAt(), context.getRetryCount());
-            }
-            return healthActivityService.sync(command, goals);
-        });
-    }
-
-    /** 다시 실행하면 풀리는 충돌만 고른다. NOT NULL 위반 같은 오류는 다시 해도 똑같이 실패한다. */
-    private static boolean isConflict(Throwable e) {
-        if (e instanceof OptimisticLockingFailureException) {
-            return true;
-        }
-        return e instanceof DataIntegrityViolationException
-                && e.getCause() instanceof ConstraintViolationException violation
-                && UNIQUE_VIOLATION.equals(violation.getSQLState());
+        return conflictRetrier.execute(
+                "동기화 userId=" + command.userId() + " measuredAt=" + command.measuredAt(),
+                () -> healthActivityService.sync(command, goals));
     }
 }

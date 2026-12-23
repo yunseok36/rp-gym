@@ -36,7 +36,7 @@ public class HealthActivityService implements HealthActivityQueryUseCase {
      * 이벤트는 신규 저장일 때만 기록한다. dedupKey가 (userId, measuredAt)이라
      * 재동기화 시 어차피 차단되며, todo : 누적값 설계상 정정분은 다음 스냅샷이 메운다. -> 추가 기능 구현시 고려 사항
      *
-     * 직접 부르지 말고 충돌 시 재시도하는 {@link HealthActivitySyncRetryer}를 거친다.
+     * 다른 요청과 충돌할 수 있으므로 {@link ConflictRetrier} 안에서 부른다.
      */
     @Transactional
     public HealthActivitySyncResult sync(SyncHealthActivityCommand command, DailyGoals goals) {

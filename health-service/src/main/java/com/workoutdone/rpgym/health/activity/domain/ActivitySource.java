@@ -21,7 +21,10 @@ public enum ActivitySource {
     SAMSUNG_HEALTH(false),
 
     /** Android Health Connect를 거쳐 앱이 보낸 데이터. 기본 외부 수집 채널이다. */
-    HEALTH_CONNECT(true);
+    HEALTH_CONNECT(true),
+
+    /** 사용자가 직접 입력한 운동의 하루 합계. 서버가 계산하므로 외부 요청으로는 받지 않는다. */
+    MANUAL(false);
 
     private final boolean external;
 
