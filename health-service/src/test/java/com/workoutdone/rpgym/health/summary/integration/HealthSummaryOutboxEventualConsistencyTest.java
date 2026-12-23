@@ -1,27 +1,22 @@
 package com.workoutdone.rpgym.health.summary.integration;
 
+import com.workoutdone.rpgym.health.activity.application.DailyGoals;
 import com.workoutdone.rpgym.health.activity.application.SyncedActivity;
 import com.workoutdone.rpgym.health.outbox.adapter.out.persistence.EventOutboxJpaRepository;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserHealthContextResponse;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserServiceClient;
 import com.workoutdone.rpgym.health.summary.adapter.out.persistence.DailyHealthSummaryJpaRepository;
 import com.workoutdone.rpgym.health.summary.application.HealthSummarySyncService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:testdb_outbox;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;INIT=CREATE SCHEMA IF NOT EXISTS health_service",
@@ -43,9 +38,6 @@ class HealthSummaryOutboxEventualConsistencyTest {
     @Autowired
     private EventOutboxJpaRepository eventOutboxJpaRepository;
 
-    @MockitoBean
-    private UserServiceClient userServiceClient;
-
     private UUID userId;
     private LocalDate activityDate;
 
@@ -55,12 +47,6 @@ class HealthSummaryOutboxEventualConsistencyTest {
         eventOutboxJpaRepository.deleteAll();
         userId = UUID.randomUUID();
         activityDate = LocalDate.of(2026, 10, 19);
-
-        UserHealthContextResponse mockResponse = Mockito.mock(
-                UserHealthContextResponse.class,
-                Mockito.RETURNS_DEEP_STUBS
-        );
-        given(userServiceClient.getHealthContext(any())).willReturn(mockResponse);
     }
 
     @Test
@@ -81,7 +67,7 @@ class HealthSummaryOutboxEventualConsistencyTest {
         long initialOutboxCount = eventOutboxJpaRepository.count();
 
         // [When] 동기화 수행
-        syncService.sync(sampleActivity);
+        syncService.sync(sampleActivity, new DailyGoals(5000, 60, 300));
 
         // [Then] 측정 수치 확인 및 검증
         long finalSummaryCount = summaryJpaRepository.count();

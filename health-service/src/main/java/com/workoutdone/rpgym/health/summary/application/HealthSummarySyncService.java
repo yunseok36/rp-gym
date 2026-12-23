@@ -1,8 +1,7 @@
 package com.workoutdone.rpgym.health.summary.application;
 
+import com.workoutdone.rpgym.health.activity.application.DailyGoals;
 import com.workoutdone.rpgym.health.activity.application.SyncedActivity;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserHealthContextResponse;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserServiceClient;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgress;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgressRepository;
 import com.workoutdone.rpgym.health.summary.domain.DailyHealthSummary;
@@ -12,7 +11,6 @@ import com.workoutdone.rpgym.health.outbox.application.EventOutboxPort;
 import com.workoutdone.rpgym.health.outbox.domain.HealthEventType;
 import com.workoutdone.rpgym.health.summary.application.event.DailyGoalCompletedPayload;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +27,6 @@ import java.time.Duration;
 import java.time.ZoneId;
 import java.time.Clock;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class HealthSummarySyncService {
@@ -37,13 +34,8 @@ public class HealthSummarySyncService {
     private final DailyHealthSummaryRepository summaryRepository;
     private final DailyGoalProgressRepository progressRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final UserServiceClient userServiceClient;
     private final EventOutboxPort eventOutboxPort;
     private final Clock clock;
-
-    private static final BigDecimal DEFAULT_STEP_GOAL = BigDecimal.valueOf(5000);
-    private static final BigDecimal DEFAULT_ACTIVE_MINUTES_GOAL = BigDecimal.valueOf(60);
-    private static final BigDecimal DEFAULT_ACTIVE_CALORIES_GOAL = BigDecimal.valueOf(300);
 
     private static final List<MetricType> METRIC_PRIORITY = List.of(
             MetricType.STEPS, MetricType.ACTIVE_MINUTES, MetricType.ACTIVE_CALORIES
@@ -52,7 +44,7 @@ public class HealthSummarySyncService {
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     @Transactional
-    public void sync(SyncedActivity syncedActivity) {
+    public void sync(SyncedActivity syncedActivity, DailyGoals goals) {
         UUID userId = syncedActivity.userId();
         LocalDate activityDate = syncedActivity.activityDate();
         Instant measuredAt = syncedActivity.measuredAt();
@@ -78,7 +70,7 @@ public class HealthSummarySyncService {
         summary = summaryRepository.save(summary);
 
         if (isNew) {
-            progresses = createInitialProgresses(summary, userId, activityDate);
+            progresses = createInitialProgresses(summary, goals);
         } else {
             progresses = progressRepository.findBySummaryId(summary.getSummaryId());
         }
@@ -168,32 +160,17 @@ public class HealthSummarySyncService {
         return progress.getShortageValue().divide(targetValue, 4, RoundingMode.HALF_UP);
     }
 
-    private List<DailyGoalProgress> createInitialProgresses(DailyHealthSummary summary, UUID userId, LocalDate activityDate) {
-        UserHealthContextResponse.DailyGoal dailyGoal = fetchDailyGoal(userId);
-
-        BigDecimal stepGoal = dailyGoal != null && dailyGoal.stepGoal() != null
-                ? BigDecimal.valueOf(dailyGoal.stepGoal()) : DEFAULT_STEP_GOAL;
-        BigDecimal activeMinutesGoal = dailyGoal != null && dailyGoal.activeMinutesGoal() != null
-                ? BigDecimal.valueOf(dailyGoal.activeMinutesGoal()) : DEFAULT_ACTIVE_MINUTES_GOAL;
-        BigDecimal activeCaloriesGoal = dailyGoal != null && dailyGoal.activeCaloriesGoal() != null
-                ? BigDecimal.valueOf(dailyGoal.activeCaloriesGoal()) : DEFAULT_ACTIVE_CALORIES_GOAL;
-
-        List<DailyGoalProgress> progresses = List.of(
-                DailyGoalProgress.createFor(summary.getSummaryId(), userId, activityDate, MetricType.STEPS, stepGoal),
-                DailyGoalProgress.createFor(summary.getSummaryId(), userId, activityDate, MetricType.ACTIVE_MINUTES, activeMinutesGoal),
-                DailyGoalProgress.createFor(summary.getSummaryId(), userId, activityDate, MetricType.ACTIVE_CALORIES, activeCaloriesGoal)
-        );
-        return progressRepository.saveAll(progresses);
+    private List<DailyGoalProgress> createInitialProgresses(DailyHealthSummary summary, DailyGoals goals) {
+        return progressRepository.saveAll(List.of(
+                createProgress(summary, MetricType.STEPS, goals.steps()),
+                createProgress(summary, MetricType.ACTIVE_MINUTES, goals.activeMinutes()),
+                createProgress(summary, MetricType.ACTIVE_CALORIES, goals.activeCalories())
+        ));
     }
 
-    private UserHealthContextResponse.DailyGoal fetchDailyGoal(UUID userId) {
-        try {
-            UserHealthContextResponse response = userServiceClient.getHealthContext(userId);
-            return response.dailyGoal();
-        } catch (Exception e) {
-            log.warn("User Service health-context 조회 실패, 기본값 사용. userId={}", userId, e);
-            return null;
-        }
+    private DailyGoalProgress createProgress(DailyHealthSummary summary, MetricType metricType, int target) {
+        return DailyGoalProgress.createFor(summary.getSummaryId(), summary.getUserId(), summary.getActivityDate(),
+                metricType, BigDecimal.valueOf(target));
     }
 
     private BigDecimal resolveAchievedValue(MetricType metricType, int steps, int activeMinutes, int activeCalories) {

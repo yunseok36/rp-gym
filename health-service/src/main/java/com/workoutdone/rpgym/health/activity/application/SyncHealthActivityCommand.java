@@ -3,6 +3,8 @@ package com.workoutdone.rpgym.health.activity.application;
 import com.workoutdone.rpgym.health.activity.domain.ActivitySource;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
@@ -18,6 +20,8 @@ public record SyncHealthActivityCommand(
         int activeCalories,
         ActivitySource source
 ) {
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
     /**
      * measuredAt을 초 단위로 절삭한다.
      *
@@ -30,5 +34,10 @@ public record SyncHealthActivityCommand(
         if (measuredAt != null) {
             measuredAt = measuredAt.truncatedTo(ChronoUnit.SECONDS);
         }
+    }
+
+    /** 이 측정이 속하는 날짜(KST). HealthActivity의 activityDate와 같은 기준이다. */
+    public LocalDate activityDate() {
+        return measuredAt.atZone(KST).toLocalDate();
     }
 }

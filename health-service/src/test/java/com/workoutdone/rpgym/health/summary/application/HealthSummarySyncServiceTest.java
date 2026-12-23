@@ -3,7 +3,6 @@ package com.workoutdone.rpgym.health.summary.application;
 import com.workoutdone.rpgym.health.activity.application.SyncedActivity;
 import com.workoutdone.rpgym.health.outbox.application.EventOutboxPort;
 import com.workoutdone.rpgym.health.outbox.domain.HealthEventType;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserServiceClient;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgress;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgressRepository;
 import com.workoutdone.rpgym.health.summary.domain.DailyHealthSummary;
@@ -42,8 +41,6 @@ class HealthSummarySyncServiceTest {
     @Mock
     ApplicationEventPublisher eventPublisher;
     @Mock
-    UserServiceClient userServiceClient;
-    @Mock
     EventOutboxPort eventOutboxPort;
 
     private HealthSummarySyncService service;
@@ -58,14 +55,14 @@ class HealthSummarySyncServiceTest {
         given(progressRepository.saveAll(any())).willAnswer(invocation -> invocation.getArgument(0));
 
         service = new HealthSummarySyncService(
-                summaryRepository, progressRepository, eventPublisher, userServiceClient, eventOutboxPort, Clock.systemUTC()
+                summaryRepository, progressRepository, eventPublisher, eventOutboxPort, Clock.systemUTC()
         );
     }
 
     private void useClock(Instant fixedNow) {
         Clock clock = Clock.fixed(fixedNow, ZoneOffset.UTC);
         service = new HealthSummarySyncService(
-                summaryRepository, progressRepository, eventPublisher, userServiceClient, eventOutboxPort, clock
+                summaryRepository, progressRepository, eventPublisher, eventOutboxPort, clock
         );
     }
 
@@ -98,7 +95,7 @@ class HealthSummarySyncServiceTest {
                 activityId, userId, activityDate, measuredAt, 5000, 60, 300
         );
 
-        service.sync(syncedActivity);
+        service.sync(syncedActivity, DailyGoalLoader.DEFAULT_GOALS);
 
         String expectedDedupKey = "DAILY_GOAL_COMPLETED:%s:%s".formatted(userId, activityDate);
 
@@ -132,7 +129,7 @@ class HealthSummarySyncServiceTest {
                 activityId, userId, activityDate, measuredAt, 5000, 60, 300
         );
 
-        service.sync(syncedActivity);
+        service.sync(syncedActivity, DailyGoalLoader.DEFAULT_GOALS);
 
         verify(eventOutboxPort, never()).append(
                 any(), eq(HealthEventType.DAILY_GOAL_COMPLETED), any(), any(), any(), any()
@@ -163,7 +160,7 @@ class HealthSummarySyncServiceTest {
                 activityId, userId, activityDate, lateMeasuredAt, 5000, 60, 300
         );
 
-        service.sync(syncedActivity);
+        service.sync(syncedActivity, DailyGoalLoader.DEFAULT_GOALS);
 
         assertThat(summary.getFailedAt()).isNotNull();
         assertThat(summary.getAchievedAt()).isNull();
@@ -193,7 +190,7 @@ class HealthSummarySyncServiceTest {
                 activityId, userId, activityDate, now, 1000, 10, 50
         );
 
-        service.sync(syncedActivity);
+        service.sync(syncedActivity, DailyGoalLoader.DEFAULT_GOALS);
 
         verify(eventPublisher).publishEvent(any(DeficientGoalDetectedEvent.class));
     }
@@ -221,7 +218,7 @@ class HealthSummarySyncServiceTest {
                 activityId, userId, yesterday, measuredAtWithinYesterday, 1000, 10, 50
         );
 
-        service.sync(syncedActivity);
+        service.sync(syncedActivity, DailyGoalLoader.DEFAULT_GOALS);
 
         verify(eventPublisher, never()).publishEvent(any(DeficientGoalDetectedEvent.class));
     }

@@ -1,19 +1,16 @@
 package com.workoutdone.rpgym.health.summary.integration;
 
+import com.workoutdone.rpgym.health.activity.application.DailyGoals;
 import com.workoutdone.rpgym.health.activity.application.SyncedActivity;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserHealthContextResponse;
-import com.workoutdone.rpgym.health.summary.adapter.out.UserServiceClient;
 import com.workoutdone.rpgym.health.summary.adapter.out.persistence.DailyHealthSummaryJpaRepository;
 import com.workoutdone.rpgym.health.summary.application.HealthSummarySyncService;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,8 +21,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.BDDMockito.given;
 
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:testdb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;INIT=CREATE SCHEMA IF NOT EXISTS health_service",
@@ -44,9 +39,6 @@ class HealthSummaryConcurrencyTest {
     @Autowired
     private DailyHealthSummaryJpaRepository summaryJpaRepository;
 
-    @MockitoBean
-    private UserServiceClient userServiceClient;
-
     private UUID userId;
     private LocalDate activityDate;
 
@@ -55,13 +47,6 @@ class HealthSummaryConcurrencyTest {
         summaryJpaRepository.deleteAll();
         userId = UUID.randomUUID();
         activityDate = LocalDate.of(2026, 10, 19);
-
-        // 💡 NPE 방지를 위해 RETURNS_DEEP_STUBS 모드로 가짜 Response 객체 주입
-        UserHealthContextResponse mockResponse = Mockito.mock(
-                UserHealthContextResponse.class,
-                Mockito.RETURNS_DEEP_STUBS
-        );
-        given(userServiceClient.getHealthContext(any())).willReturn(mockResponse);
     }
 
     @Test
@@ -86,7 +71,7 @@ class HealthSummaryConcurrencyTest {
                 try {
                     startSignal.await();
 
-                    syncService.sync(sampleActivity);
+                    syncService.sync(sampleActivity, new DailyGoals(5000, 60, 300));
                     successCount.incrementAndGet();
 
                 } catch (DataIntegrityViolationException e) {
