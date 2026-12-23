@@ -72,7 +72,7 @@ class QuestSuggestionAcceptServiceTest {
         when(suggestionRepository.save(any())).thenAnswer(call -> call.getArgument(0));
         when(questRepository.findActiveByUserId(any(), any())).thenReturn(Optional.empty());
         when(questRepository.save(any())).thenAnswer(call -> call.getArgument(0));
-        when(snapshotRepository.findByUserId(USER_ID)).thenReturn(Optional.of(storedSnapshot(BASED_ON, DATE)));
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.of(storedSnapshot(BASED_ON, DATE)));
     }
 
     private QuestSuggestion pendingSuggestion() {
@@ -203,7 +203,7 @@ class QuestSuggestionAcceptServiceTest {
     @Test
     @DisplayName("저장된 스냅샷이 없으면 수락할 수 없다")
     void 스냅샷이_없으면_막는다() {
-        when(snapshotRepository.findByUserId(USER_ID)).thenReturn(Optional.empty());
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.empty());
 
         assertEquals(SuggestionDecision.Reason.SNAPSHOT_MISSING,
                 reasonOf(service.accept(SUGGESTION_ID, USER_ID)));
@@ -215,7 +215,7 @@ class QuestSuggestionAcceptServiceTest {
     void 새_기록이_있으면_그것을_baseline으로_쓴다() {
         // 제안은 31분일 때 왔고, 수락하기 전에 목표(20분)보다 많은 39분을 더 운동했다.
         Instant newer = BASED_ON.plus(Duration.ofSeconds(30));
-        when(snapshotRepository.findByUserId(USER_ID)).thenReturn(Optional.of(
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.of(
                 UserLatestSnapshot.create(USER_ID, new Snapshot(DATE, newer, 3000, 70, 155))));
         ArgumentCaptor<Quest> saved = ArgumentCaptor.forClass(Quest.class);
 
@@ -232,7 +232,7 @@ class QuestSuggestionAcceptServiceTest {
     @Test
     @DisplayName("제안이 근거한 기록이 아직 도착하지 않았으면 막되 제안은 대기 상태로 남긴다")
     void 근거한_기록이_아직_없으면_제안을_남긴다() {
-        when(snapshotRepository.findByUserId(USER_ID))
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID))
                 .thenReturn(Optional.of(storedSnapshot(BASED_ON.minusSeconds(30), DATE)));
 
         assertEquals(SuggestionDecision.Reason.SNAPSHOT_MISSING,
@@ -247,7 +247,7 @@ class QuestSuggestionAcceptServiceTest {
     @DisplayName("활동 날짜가 어긋나면 제안을 무효로 바꾼다 — 다시 눌러도 결과가 같다")
     void 활동_날짜가_어긋나면_무효로_만든다() {
         // 측정 시각은 맞는데 날짜만 어긋난 경우다. 자정 경계에서 생긴다.
-        when(snapshotRepository.findByUserId(USER_ID))
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID))
                 .thenReturn(Optional.of(storedSnapshot(BASED_ON, DATE.minusDays(1))));
 
         ArgumentCaptor<QuestSuggestion> saved = ArgumentCaptor.forClass(QuestSuggestion.class);

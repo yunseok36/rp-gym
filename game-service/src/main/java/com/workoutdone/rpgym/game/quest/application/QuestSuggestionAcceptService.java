@@ -55,6 +55,12 @@ public class QuestSuggestionAcceptService {
         // 조회 API 가 지금 무엇이 보이는가를 물을 때 서버 시계를 쓰는 것과 같은 이유다.
         Instant now = Instant.now();
 
+        // 같은 유저의 수락과 거절을 한 줄로 세운다. 아래 검사들보다 반드시 먼저 잠가야 한다.
+        // 잠그지 않으면 동시에 온 두 요청이 "대기 중인가", "진행 중인 퀘스트가 없는가" 를 함께 통과해서
+        // 퀘스트가 두 개 생기거나, 수락 버튼을 두 번 눌렀을 때 유니크 제약에 걸려 500 이 나간다.
+        // 스냅샷이 없는 유저는 잠글 행이 없지만, 스냅샷이 없으면 수락도 되지 않는다.
+        Optional<UserLatestSnapshot> stored = userLatestSnapshotRepository.findByUserIdForUpdate(userId);
+
         Optional<QuestSuggestion> found = questSuggestionRepository.findById(suggestionId);
         Optional<SuggestionDecision.Reason> blocked = notDecidable(found, userId, now);
         if (blocked.isPresent()) {
@@ -72,7 +78,6 @@ public class QuestSuggestionAcceptService {
             return failed(SuggestionDecision.Reason.QUEST_ALREADY_ACTIVE, suggestionId, userId);
         }
 
-        Optional<UserLatestSnapshot> stored = userLatestSnapshotRepository.findByUserId(userId);
         if (stored.isEmpty()) {
             return failed(SuggestionDecision.Reason.SNAPSHOT_MISSING, suggestionId, userId);
         }
@@ -147,6 +152,9 @@ public class QuestSuggestionAcceptService {
     @Transactional
     public SuggestionDecision reject(UUID suggestionId, UUID userId) {
         Instant now = Instant.now();
+
+        // 수락과 겹쳤을 때 둘 다 성공했다고 답하지 않도록 accept 와 같은 행을 잠근다.
+        userLatestSnapshotRepository.findByUserIdForUpdate(userId);
 
         Optional<QuestSuggestion> found = questSuggestionRepository.findById(suggestionId);
         Optional<SuggestionDecision.Reason> blocked = notDecidable(found, userId, now);
