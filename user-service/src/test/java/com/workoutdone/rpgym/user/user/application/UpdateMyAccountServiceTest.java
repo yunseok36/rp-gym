@@ -86,6 +86,17 @@ class UpdateMyAccountServiceTest {
     }
 
     @Test
+    @DisplayName("Slack ID를 빈 값으로 요청하면 연결을 끊는다")
+    void updateMyAccount_clearsSlackId_whenBlank() {
+        UUID userId = UUID.randomUUID();
+        User user = activeUser(userId);
+        given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
+        given(userRepository.saveAndFlush(user)).willReturn(user);
+
+        assertThat(updateMyAccountService.updateMyAccount(command(userId, null, "", null, null)).getSlackId()).isNull();
+    }
+
+    @Test
     @DisplayName("currentPassword가 일치하면 새 비밀번호로 변경한다")
     void updateMyAccount_updatesPassword_whenCurrentPasswordMatches() {
         UUID userId = UUID.randomUUID();

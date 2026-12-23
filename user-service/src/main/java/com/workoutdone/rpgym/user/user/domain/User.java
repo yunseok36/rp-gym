@@ -45,7 +45,8 @@ public class User extends BaseCreatedUpdatedDeletedEntity {
     @Column(nullable = false, length = 20)
     private UserStatus status;
 
-    @Column(name = "slack_id", nullable = false, length = 100)
+    // Slack을 쓰지 않는 사용자는 null이다.
+    @Column(name = "slack_id", length = 100)
     private String slackId;
 
     // 낙관적 락
@@ -57,7 +58,7 @@ public class User extends BaseCreatedUpdatedDeletedEntity {
         this.email = email;
         this.password = password;
         this.nickname = nickname;
-        this.slackId = slackId;
+        this.slackId = blankToNull(slackId);
         this.role = UserRole.USER;
         this.status = UserStatus.ACTIVE;
     }
@@ -77,8 +78,13 @@ public class User extends BaseCreatedUpdatedDeletedEntity {
         this.nickname = nickname;
     }
 
+    // 빈 값을 넣으면 연결을 끊는다.
     public void changeSlackId(String slackId) {
-        this.slackId = slackId;
+        this.slackId = blankToNull(slackId);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     // password는 이미 해시된 값을 받는다. 평문 해싱은 application 계층(PasswordEncoder)의 책임이다.

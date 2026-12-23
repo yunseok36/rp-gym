@@ -33,8 +33,8 @@ public class ReqSignUpDto {
     @Size(max = 50, message = "닉네임은 최대 50자까지 입력 가능합니다.")
     private String nickname;
 
+    // 선택 항목. 없으면 Slack 알림을 보내지 않는다.
     @JsonDeserialize(using = TrimmingStringDeserializer.class)
-    @NotBlank(message = "슬랙 아이디를 입력해주세요.")
     @Size(max = 100, message = "슬랙 아이디는 최대 100자까지 입력 가능합니다.")
     private String slackId;
 

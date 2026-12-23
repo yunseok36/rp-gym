@@ -33,6 +33,7 @@ public class UpdateMyAccountService {
             user.changeNickname(command.getNickname());
         }
 
+        // 빈 문자열은 "Slack 연결 끊기"다
         if (command.getSlackId() != null) {
             user.changeSlackId(command.getSlackId());
         }
