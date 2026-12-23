@@ -35,12 +35,6 @@ public enum SuggestionErrorCode implements ErrorCode {
             "제안이 만료되었습니다. 다음 제안을 기다려 주세요."
     ),
 
-    SUGGESTION_SUPERSEDED(
-            "SUGGESTION_SUPERSEDED",
-            HttpStatus.CONFLICT,
-            "그 사이 건강 데이터가 갱신되어 이 제안은 더 이상 유효하지 않습니다."
-    ),
-
     SUGGESTION_DATE_MISMATCH(
             "SUGGESTION_DATE_MISMATCH",
             HttpStatus.CONFLICT,
@@ -71,7 +65,6 @@ public enum SuggestionErrorCode implements ErrorCode {
             case NOT_FOUND -> SUGGESTION_NOT_FOUND;
             case ALREADY_DECIDED -> SUGGESTION_ALREADY_DECIDED;
             case ALREADY_EXPIRED -> SUGGESTION_EXPIRED;
-            case SUPERSEDED -> SUGGESTION_SUPERSEDED;
             case DATE_MISMATCH -> SUGGESTION_DATE_MISMATCH;
             case QUEST_ALREADY_ACTIVE -> SuggestionErrorCode.QUEST_ALREADY_ACTIVE;
             case SNAPSHOT_MISSING -> SuggestionErrorCode.SNAPSHOT_MISSING;

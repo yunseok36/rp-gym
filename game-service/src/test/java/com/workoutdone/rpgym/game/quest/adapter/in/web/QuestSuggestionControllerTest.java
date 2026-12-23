@@ -120,13 +120,13 @@ class QuestSuggestionControllerTest {
     }
 
     @Test
-    @DisplayName("근거 스냅샷이 낡았으면 409다")
-    void 근거가_낡으면_409다() throws Exception {
-        givenAcceptFails(SuggestionDecision.Reason.SUPERSEDED);
+    @DisplayName("활동 날짜가 어긋나면 409다")
+    void 날짜가_어긋나면_409다() throws Exception {
+        givenAcceptFails(SuggestionDecision.Reason.DATE_MISMATCH);
 
         mockMvc.perform(post(acceptUrl()).header("X-User-Id", USER_ID.toString()))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("SUGGESTION_SUPERSEDED"));
+                .andExpect(jsonPath("$.code").value("SUGGESTION_DATE_MISMATCH"));
     }
 
     @Test
@@ -140,7 +140,7 @@ class QuestSuggestionControllerTest {
     }
 
     @Test
-    @DisplayName("건강 데이터 스냅샷이 없으면 409다 — 다시 시도해도 같은 결과라 5xx로 내리지 않는다")
+    @DisplayName("건강 데이터 스냅샷이 아직 없으면 409다")
     void 스냅샷이_없으면_409다() throws Exception {
         givenAcceptFails(SuggestionDecision.Reason.SNAPSHOT_MISSING);
 
