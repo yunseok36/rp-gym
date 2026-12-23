@@ -27,6 +27,11 @@ public class WorkoutRepositoryImpl implements WorkoutRepository {
     }
 
     @Override
+    public void delete(Workout workout) {
+        jpaRepository.delete(workout);
+    }
+
+    @Override
     public Optional<Workout> findById(UUID workoutId) {
         return jpaRepository.findById(workoutId);
     }

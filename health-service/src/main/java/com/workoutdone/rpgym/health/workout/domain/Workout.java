@@ -64,6 +64,19 @@ public class Workout extends BaseCreatedUpdatedEntity {
         return workout;
     }
 
+    /** 값이 실제로 바뀌었으면 true. */
+    public boolean change(WorkoutType type, int activeMinutes, int steps, int activeCalories) {
+        if (this.type == type && this.activeMinutes == activeMinutes
+                && this.steps == steps && this.activeCalories == activeCalories) {
+            return false;
+        }
+        this.type = type;
+        this.activeMinutes = activeMinutes;
+        this.steps = steps;
+        this.activeCalories = activeCalories;
+        return true;
+    }
+
     public boolean isOwnedBy(UUID userId) {
         return this.userId.equals(userId);
     }

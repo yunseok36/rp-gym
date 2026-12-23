@@ -1,6 +1,6 @@
 package com.workoutdone.rpgym.health.workout.adapter.in.web.dto;
 
-import com.workoutdone.rpgym.health.workout.application.RegisterWorkoutCommand;
+import com.workoutdone.rpgym.health.workout.application.WorkoutCommand;
 import com.workoutdone.rpgym.health.workout.domain.WorkoutType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -31,8 +31,8 @@ public record WorkoutRequest(
         @Max(value = 10_000, message = "칼로리는 10,000 이하여야 합니다.")
         Integer activeCalories
 ) {
-    public RegisterWorkoutCommand toCommand(UUID userId) {
-        return new RegisterWorkoutCommand(userId, workoutId, type, activeMinutes,
+    public WorkoutCommand toCommand(UUID userId) {
+        return new WorkoutCommand(userId, workoutId, type, activeMinutes,
                 steps == null ? 0 : steps,
                 activeCalories == null ? 0 : activeCalories);
     }

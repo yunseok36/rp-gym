@@ -9,7 +9,9 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum WorkoutErrorCode implements ErrorCode {
 
-    DEVICE_DATA_EXISTS("DEVICE_DATA_EXISTS", HttpStatus.CONFLICT, "오늘은 기기에서 받은 기록이 있어 직접 입력할 수 없습니다."),
+    WORKOUT_NOT_FOUND("WORKOUT_NOT_FOUND", HttpStatus.NOT_FOUND, "운동을 찾을 수 없습니다."),
+    WORKOUT_CLOSED("WORKOUT_CLOSED", HttpStatus.CONFLICT, "오늘 입력한 운동만 수정하거나 삭제할 수 있습니다."),
+    DEVICE_DATA_EXISTS("DEVICE_DATA_EXISTS", HttpStatus.CONFLICT, "오늘은 기기에서 받은 기록이 있어 운동을 직접 입력하거나 바꿀 수 없습니다."),
     WORKOUT_ID_CONFLICT("WORKOUT_ID_CONFLICT", HttpStatus.CONFLICT, "이미 사용 중인 운동 ID입니다.");
 
     private final String code;

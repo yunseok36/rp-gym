@@ -1,6 +1,7 @@
 package com.workoutdone.rpgym.health.workout.adapter.in.web;
 
 import com.workoutdone.rpgym.health.workout.adapter.in.web.dto.DailyWorkoutsResponse;
+import com.workoutdone.rpgym.health.workout.adapter.in.web.dto.UpdateWorkoutRequest;
 import com.workoutdone.rpgym.health.workout.adapter.in.web.dto.WorkoutRequest;
 import com.workoutdone.rpgym.health.workout.adapter.in.web.dto.WorkoutResponse;
 import com.workoutdone.rpgym.health.workout.application.RegisterWorkoutResult;
@@ -9,8 +10,11 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,6 +43,27 @@ public class WorkoutController {
         return ResponseEntity
                 .status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(WorkoutResponse.from(result.workout()));
+    }
+
+    /** 오늘 입력한 운동 수정. */
+    @PutMapping("/{workoutId}")
+    public ResponseEntity<WorkoutResponse> update(
+            @RequestHeader("X-User-Id") UUID userId,
+            @PathVariable UUID workoutId,
+            @Valid @RequestBody UpdateWorkoutRequest request
+    ) {
+        return ResponseEntity.ok(
+                WorkoutResponse.from(workoutUseCase.update(request.toCommand(userId, workoutId))));
+    }
+
+    /** 오늘 입력한 운동 삭제. */
+    @DeleteMapping("/{workoutId}")
+    public ResponseEntity<Void> delete(
+            @RequestHeader("X-User-Id") UUID userId,
+            @PathVariable UUID workoutId
+    ) {
+        workoutUseCase.delete(userId, workoutId);
+        return ResponseEntity.noContent().build();
     }
 
     /** 오늘 직접 입력한 운동 목록. 없으면 빈 목록을 준다. */
