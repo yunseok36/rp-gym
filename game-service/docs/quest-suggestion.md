@@ -32,4 +32,4 @@
 | 만료됨 | 410 `SUGGESTION_EXPIRED` |
 | 진행 중인 퀘스트가 있음 (수락) | 409 `QUEST_ALREADY_ACTIVE`. 제안은 남는다 |
 | 건강 기록이 아직 도착하지 않음 (수락) | 409 `SNAPSHOT_MISSING`. 제안은 남는다 |
-| 제안과 최신 기록의 날짜가 다름 (수락) | 409 `SUGGESTION_DATE_MISMATCH` |
+| 제안의 날짜가 끝났거나 최신 기록의 날짜와 다름 (수락) | 409 `SUGGESTION_DATE_MISMATCH` |
