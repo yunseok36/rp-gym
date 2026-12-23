@@ -9,6 +9,9 @@ import com.workoutdone.rpgym.game.quest.domain.aggregate.UserLatestSnapshot;
 
 public interface UserLatestSnapshotRepository {
 	Optional<UserLatestSnapshot> findByUserId(UUID userId);
+
+	/** 이 사용자의 행을 트랜잭션이 끝날 때까지 잠그고 읽는다. 다른 트랜잭션이 잠갔으면 기다렸다가 바뀐 값을 읽는다. */
+	Optional<UserLatestSnapshot> findByUserIdForUpdate(UUID userId);
 	UserLatestSnapshot save(UserLatestSnapshot snapshot);
 
 	// 파티 퀘스트를 만들 때 멤버 전원의 기준값을 한 번에 가져온다.

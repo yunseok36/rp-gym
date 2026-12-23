@@ -23,6 +23,11 @@ public class UserLatestSnapshotRepositoryImpl implements UserLatestSnapshotRepos
     }
 
     @Override
+    public Optional<UserLatestSnapshot> findByUserIdForUpdate(UUID userId) {
+        return userLatestSnapshotJpaRepository.findByUserIdForUpdate(userId);
+    }
+
+    @Override
     public UserLatestSnapshot save(UserLatestSnapshot snapshot) {
         return userLatestSnapshotJpaRepository.save(snapshot);
     }
