@@ -1,11 +1,15 @@
 package com.workoutdone.rpgym.game.quest.adapter.out.persistence;
 
+import com.workoutdone.rpgym.game.quest.domain.SuggestionStatus;
 import com.workoutdone.rpgym.game.quest.domain.aggregate.QuestSuggestion;
 import com.workoutdone.rpgym.game.quest.domain.repo.QuestSuggestionRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,5 +34,12 @@ public class QuestSuggestionRepositoryImpl implements QuestSuggestionRepository 
     @Override
     public boolean existsBySuggestionId(UUID suggestionId) {
         return questSuggestionJpaRepository.existsById(suggestionId);
+    }
+
+    @Override
+    public List<QuestSuggestion> findPending(UUID userId, LocalDate activityDate, Instant now) {
+        return questSuggestionJpaRepository
+                .findByUserIdAndStatusAndActivityDateAndExpiresAtAfterOrderByExpiresAtDesc(
+                        userId, SuggestionStatus.PENDING, activityDate, now);
     }
 }
