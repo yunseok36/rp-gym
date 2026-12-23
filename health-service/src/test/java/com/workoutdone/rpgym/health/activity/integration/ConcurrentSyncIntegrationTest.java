@@ -90,6 +90,14 @@ class ConcurrentSyncIntegrationTest {
         }
     }
 
+    /** 지표 저장은 트랜잭션 안에서 "오늘 요약 없음"을 확인한 뒤, 커밋 전에 일어난다. */
+    private void meetBeforeCreatingSummary() {
+        doAnswer(invocation -> {
+            waitForOther();
+            return invocation.callRealMethod();
+        }).when(progressRepository).saveAll(any());
+    }
+
     private MockHttpServletResponse sync(Instant measuredAt, int steps) {
         try {
             MockHttpServletResponse response = mockMvc.perform(post("/api/v1/health-activities/sync")
@@ -136,11 +144,7 @@ class ConcurrentSyncIntegrationTest {
     @RepeatedTest(5)
     @DisplayName("하루 첫 동기화 두 건이 겹쳐도 둘 다 저장된다")
     void firstSyncsOverlap() throws Exception {
-        // 목표 조회는 "오늘 요약 없음"을 확인한 뒤, DB에 쓰기 전에 일어난다.
-        doAnswer(invocation -> {
-            waitForOther();
-            return null;
-        }).when(userServiceClient).getHealthContext(any());
+        meetBeforeCreatingSummary();
 
         assertStored(syncTogether(1000, noon, 2000, noon.plusSeconds(60)), 2, 2000, 201, 201);
     }
@@ -161,10 +165,7 @@ class ConcurrentSyncIntegrationTest {
     @RepeatedTest(5)
     @DisplayName("같은 요청이 동시에 두 번 오면 하나만 저장하고 둘 다 성공으로 답한다")
     void sameSyncTwice() throws Exception {
-        doAnswer(invocation -> {
-            waitForOther();
-            return null;
-        }).when(userServiceClient).getHealthContext(any());
+        meetBeforeCreatingSummary();
 
         assertStored(syncTogether(1000, noon, 1000, noon), 1, 1000, 201, 200);
     }

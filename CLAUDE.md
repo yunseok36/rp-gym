@@ -60,10 +60,7 @@ Testcontainers 테스트는 Docker Desktop이 켜져 있어야 한다.
 
 ## 코드를 읽고 찾은 확인할 점 (아직 재현하지 않음)
 
-- Gateway에 `/api/v1/health-summary/**` 경로가 있지만 처리할 컨트롤러가 없다.
 - 일일 목표는 첫 동기화 때의 값으로 고정된다. 이후 사용자가 목표를 바꿔도 그날에는 반영되지 않는다.
-- `HealthSummarySyncService.sync()`는 첫 동기화 때 User Service를 트랜잭션 안에서 호출한다. 바깥 트랜잭션은 `HealthActivityService.sync()`에서 시작하므로 그쪽까지 함께 봐야 한다.
-- `HealthSummaryConnectionHoldTimeTest`가 재는 것은 User Service 지연이다. Gemini 분리 효과의 근거로 쓰지 않는다.
 - `HealthSummaryConcurrencyTest`는 H2에서 돈다. "위반 9건" 단언은 타이밍에 따라 깨질 수 있다.
 - `@Async` 스레드 풀을 따로 설정하지 않아, Gemini가 느리면 제안 작업이 대기열에 쌓일 수 있다.
 - Gemini 주소가 `GeminiQuestSuggestionAdapter`에 상수로 고정돼 있어 가짜 서버로 바꾸려면 설정값으로 빼야 한다.

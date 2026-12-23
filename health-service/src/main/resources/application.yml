@@ -83,8 +83,8 @@ spring:
       client:
         config:
           default:
-            # User Service 호출이 sync() 트랜잭션 안에서 일어나므로,
-            # 응답이 늦으면 DB 커넥션을 오래 붙잡는다. 짧게 끊고 fallback으로 넘어간다.
+            # 하루 첫 동기화는 User Service의 목표 조회를 기다린다. (DB 커넥션은 쓰지 않는다)
+            # 응답이 늦으면 사용자 요청도 늦어지므로 짧게 끊고 기본 목표로 넘어간다.
             connect-timeout: 2000
             read-timeout: 3000
 

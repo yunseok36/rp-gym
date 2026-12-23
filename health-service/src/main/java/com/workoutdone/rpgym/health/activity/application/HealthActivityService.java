@@ -39,7 +39,7 @@ public class HealthActivityService implements HealthActivityQueryUseCase {
      * 직접 부르지 말고 충돌 시 재시도하는 {@link HealthActivitySyncRetryer}를 거친다.
      */
     @Transactional
-    public HealthActivitySyncResult sync(SyncHealthActivityCommand command) {
+    public HealthActivitySyncResult sync(SyncHealthActivityCommand command, DailyGoals goals) {
 
         ActivitySnapshot snapshot = ActivitySnapshot.of(
                 command.steps(), command.activeMinutes(), command.activeCalories());
@@ -60,7 +60,7 @@ public class HealthActivityService implements HealthActivityQueryUseCase {
 
                 // 누적값이 바뀌었으므로 달성률도 다시 계산해야 한다.
                 // 이걸 빼면 외부 소스의 중복 제거나 기록 삭제 후 요약이 옛날 값으로 남는다.
-                dailyProgressUpdatePort.applySync(SyncedActivity.from(activity));
+                dailyProgressUpdatePort.applySync(SyncedActivity.from(activity), goals);
             }
             return new HealthActivitySyncResult(HealthActivityView.of(activity), false);
         }
@@ -89,7 +89,7 @@ public class HealthActivityService implements HealthActivityQueryUseCase {
         // HealthActivitySynced를 Outbox에 기록한 뒤에 호출한다. (적재 순서: Synced → DailyGoalCompleted)
         // 단, DailyGoalCompleted는 전용 토픽(health.daily-goal.events)으로 나가므로
         // 컨슈머 입장에서 두 이벤트의 소비 순서는 보장되지 않는다.
-        dailyProgressUpdatePort.applySync(SyncedActivity.from(saved));
+        dailyProgressUpdatePort.applySync(SyncedActivity.from(saved), goals);
 
         return new HealthActivitySyncResult(HealthActivityView.of(saved), true);
     }
