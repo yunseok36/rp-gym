@@ -17,12 +17,15 @@ import com.workoutdone.rpgym.game.quest.domain.vo.Snapshot;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,18 +42,17 @@ import static org.mockito.Mockito.when;
 
 // 유저가 Slack 카드에서 수락이나 거절을 눌렀을 때의 경로를 본다.
 //
-// 이 서비스는 지금 시각을 서버 시계로 읽는다. 사람이 버튼을 누른 순간을 판정하기 때문이다.
-// 그래서 테스트도 고정된 과거 시각을 쓸 수 없고 지금 기준으로 제안을 만든다.
+// 지금 시각은 고정한 Clock 으로 넣는다. 언제 돌려도 결과가 같고 자정 경계도 확인할 수 있다.
 class QuestSuggestionAcceptServiceTest {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    private static final Instant NOW = Instant.parse("2026-12-23T03:00:00Z"); // KST 12:00
     private static final UUID USER_ID = UUID.randomUUID();
     private static final UUID OTHER_USER_ID = UUID.randomUUID();
     private static final UUID SUGGESTION_ID = UUID.randomUUID();
 
     // 1분 전에 측정된 스냅샷을 근거로 하는 제안이다. 만료까지 29분 남아 있다.
-    private static final Instant BASED_ON = Instant.now().minus(Duration.ofMinutes(1));
-    private static final LocalDate DATE = LocalDate.now(KST);
+    private static final Instant BASED_ON = NOW.minus(Duration.ofMinutes(1));
+    private static final LocalDate DATE = LocalDate.of(2026, 12, 23);
 
     private QuestSuggestionRepository suggestionRepository;
     private QuestRepository questRepository;
@@ -64,15 +66,19 @@ class QuestSuggestionAcceptServiceTest {
         questRepository = mock(QuestRepository.class);
         snapshotRepository = mock(UserLatestSnapshotRepository.class);
         outboxRecorder = mock(OutboxRecorder.class);
-        service = new QuestSuggestionAcceptService(
-                suggestionRepository, questRepository, snapshotRepository,
-                new RewardPolicy(), outboxRecorder);
+        service = serviceAt(NOW);
 
         when(suggestionRepository.findById(SUGGESTION_ID)).thenReturn(Optional.of(pendingSuggestion()));
         when(suggestionRepository.save(any())).thenAnswer(call -> call.getArgument(0));
         when(questRepository.findActiveByUserId(any(), any())).thenReturn(Optional.empty());
         when(questRepository.save(any())).thenAnswer(call -> call.getArgument(0));
         when(snapshotRepository.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.of(storedSnapshot(BASED_ON, DATE)));
+    }
+
+    private QuestSuggestionAcceptService serviceAt(Instant now) {
+        return new QuestSuggestionAcceptService(
+                suggestionRepository, questRepository, snapshotRepository,
+                new RewardPolicy(), outboxRecorder, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private QuestSuggestion pendingSuggestion() {
@@ -163,7 +169,7 @@ class QuestSuggestionAcceptServiceTest {
     @DisplayName("이미 결정된 제안은 다시 결정할 수 없다")
     void 이미_결정된_제안() {
         QuestSuggestion decided = pendingSuggestion();
-        decided.reject(Instant.now());
+        decided.reject(NOW);
         when(suggestionRepository.findById(SUGGESTION_ID)).thenReturn(Optional.of(decided));
 
         assertEquals(SuggestionDecision.Reason.ALREADY_DECIDED,
@@ -176,7 +182,7 @@ class QuestSuggestionAcceptServiceTest {
     void 만료된_제안() {
         // 40분 전 측정 기준이므로 만료 시각이 10분 전이다.
         // 이 제안의 상태 컬럼은 여전히 대기다. 만료를 상태로 저장하지 않고 시각으로 계산한다.
-        Instant longAgo = Instant.now().minus(Duration.ofMinutes(40));
+        Instant longAgo = NOW.minus(Duration.ofMinutes(40));
         QuestSuggestion expired = suggestionBasedOn(longAgo, DATE);
         when(suggestionRepository.findById(SUGGESTION_ID)).thenReturn(Optional.of(expired));
 
@@ -260,6 +266,38 @@ class QuestSuggestionAcceptServiceTest {
         assertEquals(SuggestionStatus.SUPERSEDED, saved.getValue().getStatus());
         verify(questRepository, never()).save(any());
         verifyNoInteractions(outboxRecorder);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"2026-12-23T14:59:59Z", "2026-12-23T15:00:00Z", "2026-12-23T15:05:00Z"})
+    @DisplayName("활동 날짜가 끝난 뒤에는 만료 전 제안이라도 수락할 수 없다 — 만들면 이미 만료된 퀘스트다")
+    void 날짜가_끝난_뒤에는_수락할_수_없다(Instant now) {
+        givenLateNightSuggestion();
+        ArgumentCaptor<QuestSuggestion> saved = ArgumentCaptor.forClass(QuestSuggestion.class);
+
+        assertEquals(SuggestionDecision.Reason.DATE_MISMATCH,
+                reasonOf(serviceAt(now).accept(SUGGESTION_ID, USER_ID)));
+
+        verify(suggestionRepository).save(saved.capture());
+        assertEquals(SuggestionStatus.SUPERSEDED, saved.getValue().getStatus());
+        verify(questRepository, never()).save(any());
+        verifyNoInteractions(outboxRecorder);
+    }
+
+    @Test
+    @DisplayName("활동 날짜가 끝나기 직전에는 수락할 수 있다")
+    void 날짜가_끝나기_직전에는_수락할_수_있다() {
+        givenLateNightSuggestion();
+
+        assertInstanceOf(SuggestionDecision.Accepted.class,
+                serviceAt(Instant.parse("2026-12-23T14:59:58Z")).accept(SUGGESTION_ID, USER_ID));
+    }
+
+    /** KST 23:50에 온 제안. 다음 날 0:20에 만료된다. */
+    private void givenLateNightSuggestion() {
+        Instant lateNight = Instant.parse("2026-12-23T14:50:00Z");
+        when(suggestionRepository.findById(SUGGESTION_ID)).thenReturn(Optional.of(suggestionBasedOn(lateNight, DATE)));
+        when(snapshotRepository.findByUserIdForUpdate(USER_ID)).thenReturn(Optional.of(storedSnapshot(lateNight, DATE)));
     }
 
     @Test

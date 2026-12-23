@@ -1,5 +1,6 @@
 package com.workoutdone.rpgym.game.quest.application;
 
+import com.workoutdone.rpgym.game.config.ClockConfig;
 import com.workoutdone.rpgym.game.config.JpaAuditingConfig;
 import com.workoutdone.rpgym.game.outbox.adapter.out.persistence.OutboxEventRepositoryImpl;
 import com.workoutdone.rpgym.game.outbox.application.OutboxRecorder;
@@ -55,7 +56,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.flyway.schemas=game_service"
 })
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
-@Import({JpaAuditingConfig.class, JacksonAutoConfiguration.class, QuestSuggestionAcceptService.class, RewardPolicy.class,
+@Import({JpaAuditingConfig.class, ClockConfig.class, JacksonAutoConfiguration.class, QuestSuggestionAcceptService.class, RewardPolicy.class,
         OutboxRecorder.class, OutboxEventRepositoryImpl.class, QuestRepositoryImpl.class,
         QuestSuggestionRepositoryImpl.class, UserLatestSnapshotRepositoryImpl.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)

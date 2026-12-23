@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -46,6 +47,7 @@ public class QuestSuggestionAcceptService {
     private final UserLatestSnapshotRepository userLatestSnapshotRepository;
     private final RewardPolicy rewardPolicy;
     private final OutboxRecorder outboxRecorder;
+    private final Clock clock;
 
     @Transactional
     public SuggestionDecision accept(UUID suggestionId, UUID userId) {
@@ -53,7 +55,7 @@ public class QuestSuggestionAcceptService {
         // 이벤트를 처리할 때는 같은 이벤트를 언제 처리하든 결과가 같아야 해서 측정 시각을 쓰지만,
         // 이것은 사람이 지금 버튼을 누른 순간을 판정하는 것이라 기준 시각의 성격 자체가 다르다.
         // 조회 API 가 지금 무엇이 보이는가를 물을 때 서버 시계를 쓰는 것과 같은 이유다.
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         // 같은 유저의 수락과 거절을 한 줄로 세운다. 아래 검사들보다 반드시 먼저 잠가야 한다.
         // 잠그지 않으면 동시에 온 두 요청이 "대기 중인가", "진행 중인 퀘스트가 없는가" 를 함께 통과해서
@@ -67,6 +69,14 @@ public class QuestSuggestionAcceptService {
             return failed(blocked.get(), suggestionId, userId);
         }
         QuestSuggestion suggestion = found.get();
+
+        // 퀘스트는 활동 날짜가 끝나면 만료된다. 23시 50분에 온 제안은 0시 20분까지 살아 있어서,
+        // 여기서 막지 않으면 자정이 지나 수락했을 때 이미 만료된 퀘스트가 만들어진다.
+        // 다시 시도해도 결과가 같으므로 제안을 무효로 만든다.
+        Instant questExpiresAt = endOfDay(suggestion.getActivityDate());
+        if (!now.isBefore(questExpiresAt)) {
+            return dateMismatch(suggestion, now);
+        }
 
         // 이미 진행 중인 퀘스트가 있으면 막되 제안은 대기 상태로 남긴다.
         // 지금 퀘스트를 끝내고 나서 다시 수락할 수 있어야 하기 때문이다.
@@ -100,20 +110,14 @@ public class QuestSuggestionAcceptService {
         }
 
         // 제안과 저장된 기록의 활동 날짜가 다른 경우다. 자정 경계에서 생긴다.
-        // 어제 제안을 받고 자정이 지나 오늘 기록이 들어왔거나,
         // 측정은 어제 23시 59분인데 제안이 0시 5분에 발행되어 활동 날짜만 오늘로 찍힌 경우다.
-        // 뒤의 경우를 통과시키면 baseline 이 어제 누적값이 되는데 오늘 누적값은 0부터 시작하므로
+        // 통과시키면 baseline 이 어제 누적값이 되는데 오늘 누적값은 0부터 시작하므로
         // 달성분이 계속 음수가 되어 영원히 완료되지 않는다.
         //
         // 그래서 무효로 만든다. 다시 시도해도 결과가 달라지지 않는 제안을
         // 대기 상태로 남겨두면 유저가 30분 동안 계속 눌러보게 된다.
-        //
-        // 이 상태 변경이 커밋되어야 하므로 예외를 던지지 않고 값으로 돌려준다.
-        // 예외로 409 를 만들면 롤백되면서 이 변경이 사라진다.
         if (!baseline.activityDate().equals(suggestion.getActivityDate())) {
-            suggestion.supersede(now);
-            questSuggestionRepository.save(suggestion);
-            return failed(SuggestionDecision.Reason.DATE_MISMATCH, suggestionId, userId);
+            return dateMismatch(suggestion, now);
         }
 
         Quest quest = questRepository.save(Quest.create(
@@ -128,7 +132,7 @@ public class QuestSuggestionAcceptService {
                 baseline.measuredAt(),
                 // 보상 금액은 이벤트에서 오지 않는다. Health 도 AI 도 정하지 못한다.
                 rewardPolicy.questRewardXp(),
-                endOfDay(suggestion.getActivityDate())
+                questExpiresAt
         ));
 
         suggestion.accept(quest.getQuestId(), now);
@@ -151,7 +155,7 @@ public class QuestSuggestionAcceptService {
 
     @Transactional
     public SuggestionDecision reject(UUID suggestionId, UUID userId) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         // 수락과 겹쳤을 때 둘 다 성공했다고 답하지 않도록 accept 와 같은 행을 잠근다.
         userLatestSnapshotRepository.findByUserIdForUpdate(userId);
@@ -208,6 +212,14 @@ public class QuestSuggestionAcceptService {
     // 같은 날 안인지는 보지 않는다. 그 조건을 지키는 책임이 여기 있다.
     private static Instant endOfDay(LocalDate activityDate) {
         return activityDate.atTime(END_OF_DAY).atZone(KST).toInstant();
+    }
+
+    // 이 상태 변경이 커밋되어야 하므로 예외를 던지지 않고 값으로 돌려준다.
+    // 예외로 409 를 만들면 롤백되면서 이 변경이 사라진다.
+    private SuggestionDecision dateMismatch(QuestSuggestion suggestion, Instant now) {
+        suggestion.supersede(now);
+        questSuggestionRepository.save(suggestion);
+        return failed(SuggestionDecision.Reason.DATE_MISMATCH, suggestion.getSuggestionId(), suggestion.getUserId());
     }
 
     private SuggestionDecision failed(SuggestionDecision.Reason reason, UUID suggestionId, UUID userId) {
