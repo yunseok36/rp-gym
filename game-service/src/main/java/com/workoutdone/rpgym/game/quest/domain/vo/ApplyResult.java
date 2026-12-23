@@ -32,8 +32,6 @@ public sealed interface ApplyResult {
         // measuredAt이 마지막 반영 시각 이하 — 중복 도착 또는 순서 역전
         STALE_SNAPSHOT,
         // measuredAt이 만료 시각을 넘었다. 만료 후 활동은 인정하지 않음
-        AFTER_EXPIRY,
-        // 누적값이 baseline보다 작다 — 자정 리셋 또는 Health 측 데이터 정정. 롤백하지 않고 무시
-        NEGATIVE_DELTA
+        AFTER_EXPIRY
     }
 }
