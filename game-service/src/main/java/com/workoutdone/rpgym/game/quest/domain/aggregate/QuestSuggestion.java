@@ -61,11 +61,8 @@ public class QuestSuggestion extends BaseCreatedUpdatedEntity {
     // 이 제안이 근거로 삼은 건강 데이터 스냅샷의 측정 시각이다.
     //
     // 여기에 누적값 자체는 담지 않는다. Health 가 보내는 제안 이벤트에 누적값이 실려 있지 않기 때문이다.
-    // 그래서 이 컬럼은 값이 아니라 포인터로 쓴다.
-    // 수락할 때 내가 따로 보관 중인 유저별 최신 스냅샷을 읽어서, 그 스냅샷의 측정 시각이
-    // 이 값과 같을 때만 그 스냅샷의 누적값을 baseline 으로 쓴다.
-    // 두 값이 다르다는 것은 제안과 수락 사이에 동기화가 한 번 끼어들었다는 뜻이고,
-    // 그때는 이 제안을 무효로 만든다.
+    // baseline 은 수락하는 순간의 최신 스냅샷에서 가져온다.
+    // 이 값은 만료 시각을 정하고, 근거가 된 동기화가 이미 도착했는지 확인하는 데 쓴다.
     @Column(name = "based_on_measured_at", nullable = false, updatable = false)
     private Instant basedOnMeasuredAt;
 
@@ -161,7 +158,7 @@ public class QuestSuggestion extends BaseCreatedUpdatedEntity {
         this.decidedAt = decidedAt;
     }
 
-    // 근거 스냅샷이 낡았을 때 이 제안을 무효로 만든다.
+    // 활동 날짜가 어긋났을 때 이 제안을 무효로 만든다.
     //
     // 이 상태 변경은 반드시 커밋되어야 한다.
     // 애플리케이션이 이 메서드를 부른 뒤 예외를 던져서 409 응답을 만들면

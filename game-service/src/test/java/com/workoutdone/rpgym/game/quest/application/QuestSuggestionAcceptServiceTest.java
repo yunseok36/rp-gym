@@ -211,23 +211,34 @@ class QuestSuggestionAcceptServiceTest {
     }
 
     @Test
-    @DisplayName("근거 스냅샷이 낡았으면 제안을 무효로 바꾸고 그 변경이 저장된다")
-    void 근거가_낡으면_무효로_만든다() {
-        // 제안이 도착한 뒤 동기화가 한 번 더 들어와서 저장된 스냅샷이 더 새것이 된 상황이다.
-        // 이대로 수락시키면 그 사이에 걸은 만큼이 baseline 밖으로 밀려나 소급 인정된다.
+    @DisplayName("제안 뒤에 새 기록이 들어왔으면 그 기록을 baseline으로 수락하고, 수락 전 활동은 인정하지 않는다")
+    void 새_기록이_있으면_그것을_baseline으로_쓴다() {
+        // 제안은 31분일 때 왔고, 수락하기 전에 목표(20분)보다 많은 39분을 더 운동했다.
         Instant newer = BASED_ON.plus(Duration.ofSeconds(30));
-        when(snapshotRepository.findByUserId(USER_ID)).thenReturn(Optional.of(storedSnapshot(newer, DATE)));
+        when(snapshotRepository.findByUserId(USER_ID)).thenReturn(Optional.of(
+                UserLatestSnapshot.create(USER_ID, new Snapshot(DATE, newer, 3000, 70, 155))));
+        ArgumentCaptor<Quest> saved = ArgumentCaptor.forClass(Quest.class);
 
-        ArgumentCaptor<QuestSuggestion> saved = ArgumentCaptor.forClass(QuestSuggestion.class);
+        assertInstanceOf(SuggestionDecision.Accepted.class, service.accept(SUGGESTION_ID, USER_ID));
 
-        assertEquals(SuggestionDecision.Reason.SUPERSEDED,
+        verify(questRepository).save(saved.capture());
+        Quest quest = saved.getValue();
+        assertEquals(70, quest.getBaselineVal());
+        assertEquals(newer, quest.getBaselineMeasuredAt());
+        assertEquals(QuestStatus.ACTIVE, quest.getStatus());
+        assertEquals(0, quest.progress());
+    }
+
+    @Test
+    @DisplayName("제안이 근거한 기록이 아직 도착하지 않았으면 막되 제안은 대기 상태로 남긴다")
+    void 근거한_기록이_아직_없으면_제안을_남긴다() {
+        when(snapshotRepository.findByUserId(USER_ID))
+                .thenReturn(Optional.of(storedSnapshot(BASED_ON.minusSeconds(30), DATE)));
+
+        assertEquals(SuggestionDecision.Reason.SNAPSHOT_MISSING,
                 reasonOf(service.accept(SUGGESTION_ID, USER_ID)));
 
-        // 이 단정이 이 테스트의 핵심이다.
-        // 실패를 예외로 던졌다면 트랜잭션이 롤백되면서 이 상태 변경이 통째로 사라지고,
-        // 다음 수락 시도에서 또 같은 판정을 받고 또 롤백된다. 영원히 끝나지 않는다.
-        verify(suggestionRepository).save(saved.capture());
-        assertEquals(SuggestionStatus.SUPERSEDED, saved.getValue().getStatus());
+        verify(suggestionRepository, never()).save(any());
         verify(questRepository, never()).save(any());
         verifyNoInteractions(outboxRecorder);
     }

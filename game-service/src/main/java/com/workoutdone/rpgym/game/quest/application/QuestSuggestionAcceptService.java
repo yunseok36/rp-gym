@@ -32,7 +32,7 @@ import java.util.UUID;
 // 수락은 퀘스트 저장소와 스냅샷 저장소와 보상 정책까지 필요하다.
 // 한 클래스에 합치면 카드 한 장 띄우려고 주입한 빈에 퀘스트 생성 메서드가 함께 딸려 온다.
 //
-// 이 서비스에서 가장 중요한 한 줄은 근거 스냅샷 대조다. 아래 accept 안에 설명을 붙여뒀다.
+// 이 서비스에서 가장 중요한 것은 baseline 을 어느 기록으로 잡느냐다. 아래 accept 안에 설명을 붙여뒀다.
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -78,42 +78,33 @@ public class QuestSuggestionAcceptService {
         }
         Snapshot baseline = stored.get().toSnapshot();
 
-        // 이 서비스의 핵심이다.
+        // 이 서비스의 핵심이다. baseline 은 제안이 만들어진 때가 아니라 수락하는 순간의 최신 기록이다.
         //
-        // 제안이 만들어진 시점과 유저가 수락하는 시점 사이에는 몇십 분이 비어 있다.
-        // 그 사이에 건강 데이터 동기화가 한 번 끼어들면 이런 일이 생긴다.
+        //   09:30  동기화 + 제안 도착 (3000보)
+        //   10:00  동기화만 들어옴 (8000보)
+        //   10:05  유저가 수락 → baseline 은 8000
         //
-        //   09:30  동기화 + 제안 도착 (근거는 3000보 시점)
-        //   10:00  동기화만 들어옴. 저장된 최신 스냅샷은 이제 8000보 시점
-        //   10:05  유저가 수락
-        //          3000 을 baseline 으로 잡으면 그 사이에 걸은 5000보가 소급 인정된다
-        //          목표가 1800보였으면 수락하는 순간 이미 달성이다
+        // 3000 을 baseline 으로 잡으면 그 사이에 걸은 5000보가 소급 인정되어 수락하자마자 완료된다.
+        // 전에는 이런 제안을 무효로 만들었는데, 운동을 직접 입력하면 한 건마다 기록이 새로 생긴다.
+        // 그래서 운동을 두 번 연달아 입력하기만 해도 받은 제안을 수락할 수 없었다.
         //
-        // 수락하는 시점에 baseline 을 새로 잡는 방법도 검토했는데 과했다.
-        // 동기화 주기가 30분이라 대부분의 경우 새로 잡아도 같은 값이 나온다.
-        // 깨지는 것은 위처럼 그 사이에 동기화가 끼어드는 경우뿐이다.
-        //
-        // 그래서 baseline 은 제안이 근거한 것을 그대로 쓰되, 그것이 여전히 최신인지만 대조한다.
-        // 한 문장으로 하면, 제안은 그것이 근거한 스냅샷이 여전히 최신인 동안만 유효하다.
-        //
-        // 저장된 스냅샷이 제안의 근거보다 더 새것이든 더 옛것이든 똑같이 무효로 본다.
-        // 옛것이라면 근거가 된 동기화가 아직 도착하지 않았다는 뜻이고 그것도 정상이 아니다.
-        if (!baseline.measuredAt().equals(suggestion.getBasedOnMeasuredAt())) {
-            // 이 상태 변경이 반드시 커밋되어야 해서 여기서 예외를 던지지 않는다.
-            // 예외로 409 를 만들면 트랜잭션이 롤백되면서 이 변경이 사라지고,
-            // 다음 수락 시도에서 또 같은 판정을 받고 또 롤백된다. 영원히 끝나지 않는다.
-            suggestion.supersede(now);
-            questSuggestionRepository.save(suggestion);
-            return failed(SuggestionDecision.Reason.SUPERSEDED, suggestionId, userId);
+        // 저장된 기록이 제안의 근거보다 옛것이면 근거가 된 동기화가 아직 도착하지 않은 것이다.
+        // 이대로 수락하면 곧 도착할 그 기록이 소급 인정된다. 도착하면 수락할 수 있으므로 제안은 남겨 둔다.
+        if (baseline.measuredAt().isBefore(suggestion.getBasedOnMeasuredAt())) {
+            return failed(SuggestionDecision.Reason.SNAPSHOT_MISSING, suggestionId, userId);
         }
 
-        // 측정 시각은 같은데 활동 날짜가 다른 경우다. 자정 경계에서 생긴다.
-        // 측정은 어제 23시 59분인데 제안이 0시 5분에 발행되어 활동 날짜만 오늘로 찍히면 이렇게 된다.
-        // 그대로 통과시키면 baseline 이 어제 누적값이 되는데 오늘 누적값은 0부터 시작하므로
+        // 제안과 저장된 기록의 활동 날짜가 다른 경우다. 자정 경계에서 생긴다.
+        // 어제 제안을 받고 자정이 지나 오늘 기록이 들어왔거나,
+        // 측정은 어제 23시 59분인데 제안이 0시 5분에 발행되어 활동 날짜만 오늘로 찍힌 경우다.
+        // 뒤의 경우를 통과시키면 baseline 이 어제 누적값이 되는데 오늘 누적값은 0부터 시작하므로
         // 달성분이 계속 음수가 되어 영원히 완료되지 않는다.
         //
-        // 위와 같이 무효로 만든다. 다시 시도해도 결과가 달라지지 않는 제안을
+        // 그래서 무효로 만든다. 다시 시도해도 결과가 달라지지 않는 제안을
         // 대기 상태로 남겨두면 유저가 30분 동안 계속 눌러보게 된다.
+        //
+        // 이 상태 변경이 커밋되어야 하므로 예외를 던지지 않고 값으로 돌려준다.
+        // 예외로 409 를 만들면 롤백되면서 이 변경이 사라진다.
         if (!baseline.activityDate().equals(suggestion.getActivityDate())) {
             suggestion.supersede(now);
             questSuggestionRepository.save(suggestion);
@@ -127,10 +118,7 @@ public class QuestSuggestionAcceptService {
                 suggestion.getTitle(),
                 suggestion.getMetric(),
                 suggestion.getTargetVal(),
-                // 대조를 통과했다는 것은 저장된 이 스냅샷이 제안이 근거한 바로 그 스냅샷이라는 뜻이다.
-                // 그래서 여기서 누적값을 꺼내 쓸 수 있다.
-                // 제안 행에 누적값을 따로 보관하지 않은 이유이기도 하다.
-                // Health 가 보내는 제안 이벤트에는 애초에 누적값이 실려 있지 않다.
+                // 제안 행에는 누적값이 없다. Health 가 보내는 제안 이벤트에도 실려 있지 않다.
                 baseline.valueOf(suggestion.getMetric()),
                 baseline.measuredAt(),
                 // 보상 금액은 이벤트에서 오지 않는다. Health 도 AI 도 정하지 못한다.
@@ -215,7 +203,7 @@ public class QuestSuggestionAcceptService {
     }
 
     private SuggestionDecision failed(SuggestionDecision.Reason reason, UUID suggestionId, UUID userId) {
-        // 스냅샷이 없다는 것만 계약 위반이라 에러로 남긴다.
+        // 스냅샷이 없거나 제안보다 옛것이라는 것만 계약 위반이라 에러로 남긴다.
         // 나머지는 유저가 늦게 눌렀거나 이미 눌렀다는 뜻이라 정상 동작이다.
         if (reason == SuggestionDecision.Reason.SNAPSHOT_MISSING) {
             log.error("quest suggestion decision failed: reason={} suggestionId={} userId={}",
