@@ -67,6 +67,16 @@ class QuestProgressTest {
         assertEquals(12, quest.progress()); // 5로 떨어지지 않는다
     }
 
+    @Test
+    @DisplayName("누적값이 baseline보다 작아지면 이전 진행도를 남기지 않고 0으로 보여 준다")
+    void 누적값이_baseline보다_작아지면_진행도는_0이다() {
+        Quest quest = activeQuest();
+        quest.applySnapshot(snapshot("2026-08-28T03:00:00Z", 43));
+        quest.applySnapshot(snapshot("2026-08-28T04:00:00Z", 0));
+
+        assertEquals(0, quest.progress());
+    }
+
     // displayStatus()
 
     @Test

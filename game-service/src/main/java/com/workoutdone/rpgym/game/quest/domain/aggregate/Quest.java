@@ -183,14 +183,11 @@ public class Quest extends BaseCreatedUpdatedEntity {
 
         // 4. 달성분 계산
         // Quest 수락 시점의 누적값을 빼야 아침에 이미 걸어둔 활동이 소급 인정되지 않는다.
+        // 운동을 지우거나 줄이면 누적값이 baseline 보다 작아질 수 있다. 이때도 반영하고 달성분만 0으로 본다.
+        // 무시하면 지우기 전 진행도가 그대로 남는다. 자정이 지난 기록은 위의 만료 판정에서 이미 걸러졌다.
+        // baseline 은 낮추지 않는다. 낮추면 운동을 지웠다 다시 입력하는 것만으로 목표를 채울 수 있다.
         int cumulative = snapshot.valueOf(metric);
-        int achievedDelta = cumulative - baselineVal;
-
-        // 음수 = 자정 리셋이거나 Health 측 데이터 정정. 진행도를 롤백하지 않고 무시한다.
-        // 다음 스냅샷이 누적값을 다시 실어오므로 최종값은 알아서 맞는다.
-        if (achievedDelta < 0) {
-            return new ApplyResult.Ignored(ApplyResult.Reason.NEGATIVE_DELTA);
-        }
+        int achievedDelta = achieved(cumulative);
 
         // 5. 상태 갱신
         // 대입이다. += 가 아니다. 구간 증분을 더해 나가면 이벤트 하나가 유실될 때
@@ -213,7 +210,11 @@ public class Quest extends BaseCreatedUpdatedEntity {
         if (lastCumulativeVal == null) {
             return 0;
         }
-        return lastCumulativeVal - baselineVal;
+        return achieved(lastCumulativeVal);
+    }
+
+    private int achieved(int cumulative) {
+        return Math.max(0, cumulative - baselineVal);
     }
 
 

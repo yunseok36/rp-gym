@@ -157,14 +157,29 @@ class QuestApplySnapshotTest {
     }
 
     @Test
-    @DisplayName("누적값이 baseline보다 작으면 무시된다 — 자정 리셋 / 데이터 정정")
-    void 누적값이_baseline보다_작으면_무시된다() {
+    @DisplayName("누적값이 baseline보다 작아지면 달성분 0으로 반영한다 — 운동을 지우거나 줄인 경우")
+    void 누적값이_baseline보다_작으면_달성분_0으로_반영한다() {
         Quest quest = activeQuest();
+        Snapshot reduced = snapshot("2026-08-28T02:00:00Z", 5);
 
-        ApplyResult result = quest.applySnapshot(snapshot("2026-08-28T02:00:00Z", 5));
+        ApplyResult result = quest.applySnapshot(reduced);
 
-        assertIgnored(result, ApplyResult.Reason.NEGATIVE_DELTA);
-        assertNull(quest.getLastCumulativeVal()); // 진행도를 음수로 만들지 않는다
+        assertEquals(0, assertInstanceOf(ApplyResult.Progressed.class, result).achievedDelta());
+        assertEquals(Integer.valueOf(5), quest.getLastCumulativeVal());
+        assertEquals(reduced.measuredAt(), quest.getLastAppliedMeasuredAt());
+    }
+
+    @Test
+    @DisplayName("줄었다가 다시 늘어도 baseline은 그대로라, 지웠다 다시 입력한 만큼은 인정하지 않는다")
+    void 줄었다가_늘어도_baseline은_그대로다() {
+        Quest quest = activeQuest();
+        quest.applySnapshot(snapshot("2026-08-28T02:00:00Z", 0));
+
+        ApplyResult almost = quest.applySnapshot(snapshot("2026-08-28T03:00:00Z", BASELINE + TARGET - 1));
+        assertEquals(TARGET - 1, assertInstanceOf(ApplyResult.Progressed.class, almost).achievedDelta());
+
+        ApplyResult done = quest.applySnapshot(snapshot("2026-08-28T04:00:00Z", BASELINE + TARGET));
+        assertEquals(TARGET, assertInstanceOf(ApplyResult.Completed.class, done).achievedDelta());
     }
 
     @Test
