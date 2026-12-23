@@ -5,12 +5,15 @@ import com.workoutdone.rpgym.health.summary.adapter.out.persistence.DailyGoalPro
 import com.workoutdone.rpgym.health.summary.adapter.out.persistence.DailyHealthSummaryRepositoryImpl;
 import com.workoutdone.rpgym.health.summary.application.HealthSummaryQueryService;
 import com.workoutdone.rpgym.health.summary.application.HealthSummaryView;
+import com.workoutdone.rpgym.health.summary.application.WeeklyHealthSummaryView;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgress;
 import com.workoutdone.rpgym.health.summary.domain.DailyGoalProgressRepository;
 import com.workoutdone.rpgym.health.summary.domain.DailyHealthSummary;
 import com.workoutdone.rpgym.health.summary.domain.DailyHealthSummaryRepository;
 import com.workoutdone.rpgym.health.summary.domain.MetricType;
 import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=validate"
 })
 @Import({JpaAuditingConfig.class, DailyHealthSummaryRepositoryImpl.class, DailyGoalProgressRepositoryImpl.class})
-@DisplayName("오늘 달성률 조회 (PostgreSQL)")
+@DisplayName("달성률 조회 (PostgreSQL)")
 class HealthSummaryQueryIntegrationTest {
 
     /** 한국 시각으로 2026-12-22 23:59:59 */
@@ -65,11 +68,31 @@ class HealthSummaryQueryIntegrationTest {
     private final UUID userId = UUID.randomUUID();
 
     private HealthSummaryView getTodayAt(Instant now, UUID targetUserId) {
+        return serviceAt(now).getToday(targetUserId);
+    }
+
+    private WeeklyHealthSummaryView getWeeklyAt(Instant now, UUID targetUserId) {
+        return serviceAt(now).getWeekly(targetUserId);
+    }
+
+    /** 영속성 컨텍스트를 비워 실제 DB에서 읽게 한다. */
+    private HealthSummaryQueryService serviceAt(Instant now) {
         entityManager.flush();
         entityManager.clear();
         return new HealthSummaryQueryService(
-                summaryRepository, progressRepository, Clock.fixed(now, ZoneOffset.UTC)
-        ).getToday(targetUserId);
+                summaryRepository, progressRepository, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    /** 걸음 수만 다른 하루 기록을 저장한다. */
+    private DailyHealthSummary savedDay(UUID ownerId, LocalDate date, int steps) {
+        DailyHealthSummary summary = DailyHealthSummary.createFor(ownerId, date, BEFORE_MIDNIGHT);
+        summary.applySync(steps, 60, 300, BEFORE_MIDNIGHT, BEFORE_MIDNIGHT);
+        summary = summaryRepository.save(summary);
+        DailyGoalProgress progress = DailyGoalProgress.createFor(
+                summary.getSummaryId(), ownerId, date, MetricType.STEPS, BigDecimal.valueOf(5000));
+        progress.updateAchieved(BigDecimal.valueOf(steps));
+        progressRepository.save(progress);
+        return summary;
     }
 
     private DailyGoalProgress progress(DailyHealthSummary summary, MetricType type, int target, int achieved) {
@@ -138,5 +161,74 @@ class HealthSummaryQueryIntegrationTest {
 
         assertThat(view.allGoalsAchieved()).isTrue();
         assertThat(view.metrics().get(0).isAchieved()).isFalse();
+    }
+
+    @Test
+    @DisplayName("주간 — 오늘 포함 7일을 날짜순으로 주고, 기록 없는 날은 비우고, 8일 전은 제외한다")
+    void weeklyReturnsSevenDaysInOrder() {
+        // 정렬 확인을 위해 일부러 역순으로 저장한다.
+        savedDay(userId, DEC_22, 1000);
+        savedDay(userId, DEC_22.minusDays(3), 5000).markAllGoalsAchieved(BEFORE_MIDNIGHT);
+        savedDay(userId, DEC_22.minusDays(6), 5000).markAllGoalsAchieved(BEFORE_MIDNIGHT);
+        savedDay(userId, DEC_22.minusDays(7), 5000).markAllGoalsAchieved(BEFORE_MIDNIGHT);
+
+        WeeklyHealthSummaryView view = getWeeklyAt(BEFORE_MIDNIGHT, userId);
+
+        assertThat(view.from()).isEqualTo(LocalDate.of(2026, 12, 16));
+        assertThat(view.to()).isEqualTo(DEC_22);
+        assertThat(view.achievedDays()).isEqualTo(2);
+        assertThat(view.days()).extracting(HealthSummaryView::activityDate)
+                .containsExactlyElementsOf(view.from().datesUntil(DEC_22.plusDays(1)).toList());
+        // 각 날짜에 그날의 지표가 붙어야 한다.
+        assertThat(view.days().get(0).metrics()).extracting(HealthSummaryView.Metric::rate).containsExactly(100);
+        assertThat(view.days().get(3).metrics()).extracting(HealthSummaryView.Metric::rate).containsExactly(100);
+        assertThat(view.days().get(6).metrics()).extracting(HealthSummaryView.Metric::rate).containsExactly(20);
+        for (int emptyDay : List.of(1, 2, 4, 5)) {
+            assertThat(view.days().get(emptyDay))
+                    .isEqualTo(HealthSummaryView.empty(view.from().plusDays(emptyDay)));
+        }
+    }
+
+    @Test
+    @DisplayName("주간 — 한국 자정이 되면 기간이 하루 밀린다")
+    void weeklyShiftsAtKoreanMidnight() {
+        savedDay(userId, DEC_22.minusDays(6), 5000);
+
+        assertThat(getWeeklyAt(BEFORE_MIDNIGHT, userId).days().get(0).metrics()).hasSize(1);
+
+        WeeklyHealthSummaryView afterMidnight = getWeeklyAt(MIDNIGHT, userId);
+        assertThat(afterMidnight.from()).isEqualTo(LocalDate.of(2026, 12, 17));
+        assertThat(afterMidnight.to()).isEqualTo(LocalDate.of(2026, 12, 23));
+        assertThat(afterMidnight.days()).hasSize(7).allMatch(day -> day.metrics().isEmpty());
+    }
+
+    @Test
+    @DisplayName("주간 — 다른 사용자의 기록은 보이지 않는다")
+    void weeklyDoesNotExposeOtherUsers() {
+        savedDay(UUID.randomUUID(), DEC_22, 5000).markAllGoalsAchieved(BEFORE_MIDNIGHT);
+
+        WeeklyHealthSummaryView view = getWeeklyAt(BEFORE_MIDNIGHT, userId);
+
+        assertThat(view.achievedDays()).isZero();
+        assertThat(view.days()).hasSize(7).allMatch(day -> day.lastSyncedAt() == null && day.metrics().isEmpty());
+    }
+
+    @Test
+    @DisplayName("주간 — 7일 모두 기록이 있어도 쿼리는 2번만 나간다")
+    void weeklyUsesTwoQueries() {
+        for (int i = 0; i < 7; i++) {
+            savedDay(userId, DEC_22.minusDays(i), 5000);
+        }
+        HealthSummaryQueryService service = serviceAt(BEFORE_MIDNIGHT);
+        Statistics statistics = entityManager.getEntityManagerFactory()
+                .unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        try {
+            statistics.clear();
+            service.getWeekly(userId);
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(2);
+        } finally {
+            statistics.setStatisticsEnabled(false);
+        }
     }
 }
