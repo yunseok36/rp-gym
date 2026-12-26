@@ -4,8 +4,6 @@ import com.workoutdone.rpgym.common.constant.HeaderConstants;
 import com.workoutdone.rpgym.common.security.RequireRole;
 import com.workoutdone.rpgym.common.security.UserRole;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqLoginDto;
-import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqLogoutDto;
-import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqRefreshTokenDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqSignUpDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqUpdateMyAccountDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ResLoginDto;
@@ -16,7 +14,9 @@ import com.workoutdone.rpgym.user.user.application.GetMyAccountResult;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountService;
 import com.workoutdone.rpgym.user.user.application.LoginResult;
 import com.workoutdone.rpgym.user.user.application.LoginService;
+import com.workoutdone.rpgym.user.user.application.LogoutCommand;
 import com.workoutdone.rpgym.user.user.application.LogoutService;
+import com.workoutdone.rpgym.user.user.application.RefreshTokenCommand;
 import com.workoutdone.rpgym.user.user.application.RefreshTokenResult;
 import com.workoutdone.rpgym.user.user.application.RefreshTokenService;
 import com.workoutdone.rpgym.user.user.application.SignUpResult;
@@ -29,6 +29,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -54,6 +55,7 @@ public class UserController {
     private final GetMyAccountService getMyAccountService;
     private final UpdateMyAccountService updateMyAccountService;
     private final WithdrawService withdrawService;
+    private final RefreshTokenCookie refreshTokenCookie;
 
     @PostMapping("/signup")
     public ResponseEntity<ResSignUpDto> signUp(@Valid @RequestBody ReqSignUpDto request) {
@@ -70,6 +72,7 @@ public class UserController {
 
         return ResponseEntity
                 .status(HttpStatus.OK)
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.issue(result.getRefreshToken()))
                 .body(ResLoginDto.from(result));
     }
 
@@ -82,11 +85,22 @@ public class UserController {
     public ResponseEntity<Void> logout(
             @RequestHeader(HeaderConstants.USER_ID) UUID userId,
             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization,
-            @Valid @RequestBody ReqLogoutDto request
+            @CookieValue(value = RefreshTokenCookie.NAME, required = false) String refreshToken
     ) {
-        logoutService.logout(request.toCommand(userId, extractBearerToken(authorization)));
+        logoutService.logout(LogoutCommand.builder()
+                .userId(userId)
+                .refreshToken(refreshToken)
+                .accessToken(extractBearerToken(authorization))
+                .build());
 
-        return ResponseEntity.noContent().build();
+        return noContentWithoutCookie();
+    }
+
+    private ResponseEntity<Void> noContentWithoutCookie() {
+        return ResponseEntity
+                .noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.expire())
+                .build();
     }
 
     private String extractBearerToken(String authorization) {
@@ -98,13 +112,18 @@ public class UserController {
     }
 
     // 게이트웨이 표준 인증(JWT)을 거치지 않는 API
-    // 요청 바디의 refreshToken 자체를 자격증명으로 삼아 RefreshTokenService가 직접 검증하므로 X-User-Id/@RequireRole을 쓰지 않음
+    // 쿠키의 refreshToken 자체를 자격증명으로 삼아 RefreshTokenService가 직접 검증하므로 X-User-Id/@RequireRole을 쓰지 않음
+    // 실패해도 쿠키를 지우지 않는다. 다른 탭이 먼저 재발급했다면 브라우저에는 이미 새 쿠키가 있어, 지우면 그 탭까지 로그아웃된다
     @PostMapping("/refresh")
-    public ResponseEntity<ResLoginDto> refresh(@Valid @RequestBody ReqRefreshTokenDto request) {
-        RefreshTokenResult result = refreshTokenService.refresh(request.toCommand());
+    public ResponseEntity<ResLoginDto> refresh(
+            @CookieValue(value = RefreshTokenCookie.NAME, required = false) String refreshToken
+    ) {
+        RefreshTokenResult result = refreshTokenService.refresh(
+                RefreshTokenCommand.builder().refreshToken(refreshToken).build());
 
         return ResponseEntity
                 .status(HttpStatus.OK)
+                .header(HttpHeaders.SET_COOKIE, refreshTokenCookie.issue(result.getRefreshToken()))
                 .body(ResLoginDto.from(result));
     }
 
@@ -147,6 +166,6 @@ public class UserController {
     ) {
         withdrawService.withdraw(userId);
 
-        return ResponseEntity.noContent().build();
+        return noContentWithoutCookie();
     }
 }

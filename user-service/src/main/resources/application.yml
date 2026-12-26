@@ -42,6 +42,11 @@ jwt:
   secret: ${JWT_SECRET}
   access-token-expiry-seconds: 1800 #만료시간 30분
 
+auth:
+  refresh-cookie:
+    # HTTPS에서만 쿠키를 보낸다. HTTPS 없이 로컬에서 개발할 때만 false로 끈다
+    secure: ${REFRESH_COOKIE_SECURE:true}
+
 eureka:
   instance:
     hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}

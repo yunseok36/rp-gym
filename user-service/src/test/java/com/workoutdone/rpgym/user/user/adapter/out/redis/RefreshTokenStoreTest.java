@@ -61,6 +61,12 @@ class RefreshTokenStoreTest {
     }
 
     @Test
+    @DisplayName("토큰이 없으면(null) 존재하지 않는 토큰과 같다")
+    void findUserId_null_returnsEmpty() {
+        assertThat(refreshTokenStore.findUserId(null)).isEmpty();
+    }
+
+    @Test
     @DisplayName("로그인 시 refresh-token 키와 역인덱스에 토큰이 저장된다")
     void save_storesTokenAndOwnerIndex() {
         UUID userId = UUID.randomUUID();

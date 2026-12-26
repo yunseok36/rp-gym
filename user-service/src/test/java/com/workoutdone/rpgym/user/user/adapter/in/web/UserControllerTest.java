@@ -5,7 +5,6 @@ import com.workoutdone.rpgym.common.exception.BaseException;
 import com.workoutdone.rpgym.common.exception.CommonErrorCode;
 import com.workoutdone.rpgym.common.security.UserRole;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqLoginDto;
-import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqRefreshTokenDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqSignUpDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqUpdateMyAccountDto;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountResult;
@@ -14,6 +13,7 @@ import com.workoutdone.rpgym.user.user.application.LoginResult;
 import com.workoutdone.rpgym.user.user.application.LoginService;
 import com.workoutdone.rpgym.user.user.application.LogoutCommand;
 import com.workoutdone.rpgym.user.user.application.LogoutService;
+import com.workoutdone.rpgym.user.user.application.RefreshTokenCommand;
 import com.workoutdone.rpgym.user.user.application.RefreshTokenResult;
 import com.workoutdone.rpgym.user.user.application.RefreshTokenService;
 import com.workoutdone.rpgym.user.user.application.SignUpCommand;
@@ -25,11 +25,13 @@ import com.workoutdone.rpgym.user.user.application.WithdrawService;
 import com.workoutdone.rpgym.user.user.domain.User;
 import com.workoutdone.rpgym.user.user.domain.UserStatus;
 import com.workoutdone.rpgym.user.user.domain.UserErrorCode;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -47,16 +49,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(UserController.class)
+@Import(RefreshTokenCookie.class)
 class UserControllerTest {
 
     private static final String SIGNUP_URL = "/api/v1/users/signup";
     private static final String LOGIN_URL = "/api/v1/users/login";
     private static final String LOGOUT_URL = "/api/v1/users/logout";
     private static final String ME_URL = "/api/v1/users/me";
+    private static final String REFRESH_TOKEN = "8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33";
+    private static final Cookie REFRESH_COOKIE = new Cookie("refreshToken", REFRESH_TOKEN);
 
     @Autowired
     private MockMvc mockMvc;
@@ -276,7 +282,13 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(validLoginRequest())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("access-token"))
-                .andExpect(jsonPath("$.refreshToken").value("8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().value("refreshToken", REFRESH_TOKEN))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().sameSite("refreshToken", "Strict"))
+                .andExpect(cookie().path("refreshToken", "/api/v1/users"))
+                .andExpect(cookie().maxAge("refreshToken", 7 * 24 * 60 * 60))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(1800));
     }
@@ -348,52 +360,22 @@ class UserControllerTest {
                 .build();
         given(refreshTokenService.refresh(any())).willReturn(result);
 
-        String rawJson = """
-                {
-                  "refreshToken": "8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33"
-                }
-                """;
-
-        mockMvc.perform(post(REFRESH_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
+        mockMvc.perform(post(REFRESH_URL).cookie(REFRESH_COOKIE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").value("new-access-token"))
-                .andExpect(jsonPath("$.refreshToken").value("3c7f9a1e-2b8d-4e5c-9f01-8a2d6c4b7e19"))
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(cookie().value("refreshToken", "3c7f9a1e-2b8d-4e5c-9f01-8a2d6c4b7e19"))
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andExpect(cookie().secure("refreshToken", true))
+                .andExpect(cookie().sameSite("refreshToken", "Strict"))
+                .andExpect(cookie().path("refreshToken", "/api/v1/users"))
+                .andExpect(cookie().maxAge("refreshToken", 7 * 24 * 60 * 60))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(1800));
-    }
 
-    @Test
-    @DisplayName("refreshToken이 없으면 400 INVALID_INPUT을 반환한다")
-    void refresh_missingToken() throws Exception {
-        String rawJson = """
-                {
-                  "refreshToken": ""
-                }
-                """;
-
-        mockMvc.perform(post(REFRESH_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-    }
-
-    @Test
-    @DisplayName("refreshToken이 UUID 형식이 아니면 400 INVALID_INPUT을 반환한다")
-    void refresh_invalidFormat() throws Exception {
-        String rawJson = """
-                {
-                  "refreshToken": "not-a-uuid"
-                }
-                """;
-
-        mockMvc.perform(post(REFRESH_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        ArgumentCaptor<RefreshTokenCommand> captor = ArgumentCaptor.forClass(RefreshTokenCommand.class);
+        verify(refreshTokenService).refresh(captor.capture());
+        assertThat(captor.getValue().getRefreshToken()).isEqualTo(REFRESH_TOKEN);
     }
 
     @Test
@@ -402,17 +384,11 @@ class UserControllerTest {
         given(refreshTokenService.refresh(any()))
                 .willThrow(new BaseException(UserErrorCode.INVALID_REFRESH_TOKEN));
 
-        String rawJson = """
-                {
-                  "refreshToken": "8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33"
-                }
-                """;
-
-        mockMvc.perform(post(REFRESH_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
+        mockMvc.perform(post(REFRESH_URL).cookie(REFRESH_COOKIE))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
+                .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"))
+                // 다른 탭이 이미 받은 새 쿠키를 지우지 않는다
+                .andExpect(cookie().doesNotExist("refreshToken"));
     }
 
     @Test
@@ -421,25 +397,9 @@ class UserControllerTest {
         given(refreshTokenService.refresh(any()))
                 .willThrow(new BaseException(UserErrorCode.ACCOUNT_SUSPENDED));
 
-        String rawJson = """
-                {
-                  "refreshToken": "8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33"
-                }
-                """;
-
-        mockMvc.perform(post(REFRESH_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
+        mockMvc.perform(post(REFRESH_URL).cookie(REFRESH_COOKIE))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCOUNT_SUSPENDED"));
-    }
-
-    private String validLogoutRequestJson() {
-        return """
-                {
-                  "refreshToken": "8f3c1e2a-7b4d-4c9e-9a11-3f6d9c0b7e33"
-                }
-                """;
     }
 
     @Test
@@ -448,9 +408,11 @@ class UserControllerTest {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
-                .andExpect(status().isNoContent());
+                        .cookie(REFRESH_COOKIE))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().value("refreshToken", ""))
+                .andExpect(cookie().path("refreshToken", "/api/v1/users"))
+                .andExpect(cookie().maxAge("refreshToken", 0));
 
         verify(logoutService).logout(any());
     }
@@ -464,8 +426,7 @@ class UserControllerTest {
                         .header("X-User-Id", userId.toString())
                         .header("X-User-Role", "USER")
                         .header("Authorization", "Bearer header.payload.signature")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isNoContent());
 
         ArgumentCaptor<LogoutCommand> captor = ArgumentCaptor.forClass(LogoutCommand.class);
@@ -482,8 +443,7 @@ class UserControllerTest {
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
                         .header("Authorization", "bearer header.payload.signature")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isNoContent());
 
         ArgumentCaptor<LogoutCommand> captor = ArgumentCaptor.forClass(LogoutCommand.class);
@@ -497,8 +457,7 @@ class UserControllerTest {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isNoContent());
 
         ArgumentCaptor<LogoutCommand> captor = ArgumentCaptor.forClass(LogoutCommand.class);
@@ -513,8 +472,7 @@ class UserControllerTest {
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
                         .header("Authorization", "Basic dXNlcjpwYXNz")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isNoContent());
 
         ArgumentCaptor<LogoutCommand> captor = ArgumentCaptor.forClass(LogoutCommand.class);
@@ -528,45 +486,18 @@ class UserControllerTest {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "ADMIN")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isNoContent());
     }
 
     @Test
-    @DisplayName("refreshToken이 없으면 400 INVALID_INPUT을 반환한다")
-    void logout_missingToken() throws Exception {
-        String rawJson = """
-                {
-                  "refreshToken": ""
-                }
-                """;
-
+    @DisplayName("쿠키가 없어도 로그아웃은 204다")
+    void logout_withoutCookie_stillSucceeds() throws Exception {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
-                        .header("X-User-Role", "USER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-    }
-
-    @Test
-    @DisplayName("refreshToken이 UUID 형식이 아니면 400 INVALID_INPUT을 반환한다")
-    void logout_invalidFormat() throws Exception {
-        String rawJson = """
-                {
-                  "refreshToken": "not-a-uuid"
-                }
-                """;
-
-        mockMvc.perform(post(LOGOUT_URL)
-                        .header("X-User-Id", UUID.randomUUID().toString())
-                        .header("X-User-Role", "USER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(rawJson))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                        .header("X-User-Role", "USER"))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("refreshToken", 0));
     }
 
     @Test
@@ -578,8 +509,7 @@ class UserControllerTest {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -590,8 +520,7 @@ class UserControllerTest {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "GUEST")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -600,8 +529,7 @@ class UserControllerTest {
     @DisplayName("X-User-Id/X-User-Role 헤더가 둘 다 없으면 401 UNAUTHORIZED를 반환한다")
     void logout_noHeaders() throws Exception {
         mockMvc.perform(post(LOGOUT_URL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -611,8 +539,7 @@ class UserControllerTest {
     void logout_missingRoleHeader() throws Exception {
         mockMvc.perform(post(LOGOUT_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(validLogoutRequestJson()))
+                        .cookie(REFRESH_COOKIE))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -859,7 +786,8 @@ class UserControllerTest {
         mockMvc.perform(delete(ME_URL)
                         .header("X-User-Id", userId.toString())
                         .header("X-User-Role", "USER"))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("refreshToken", 0));
 
         verify(withdrawService).withdraw(userId);
     }
