@@ -1,8 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { restore } from './auth/session'
 import { createQueryClient } from './queryClient'
@@ -18,6 +18,9 @@ beforeEach(() => {
   replies.set('/health-summary/today', () => json(200, { activityDate: '2026-12-26', allGoalsAchieved: false, metrics: [] }))
   replies.set('/health-activities/workouts/today', () => json(200, { workouts: [] }))
   replies.set('/daily-goals/me', () => json(404, { code: 'DAILY_GOAL_NOT_FOUND' }))
+  replies.set('/games/characters/me', () => json(200, { level: 3, tier: 'BRONZE', currentLevelXp: 45, xpForNextLevel: 100, progressPercent: 45 }))
+  replies.set('/games/quests/me/active', () => new Response(null, { status: 204 }))
+  replies.set('/games/quest-suggestions', () => json(200, { suggestions: [] }))
   // "PUT /경로"처럼 메서드까지 적은 응답이 있으면 먼저 쓴다
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const path = url.replace('/api/v1', '')
@@ -25,6 +28,8 @@ beforeEach(() => {
     return (replies.get(`${init.method} ${path}`) ?? replies.get(path))!()
   })
 })
+
+afterEach(() => vi.useRealTimers())
 
 async function open(path: string) {
   await restore()
@@ -181,4 +186,121 @@ it('달성한 뒤 운동을 지웠으면 지금 달성한 것처럼 보이지 �
   await open('/')
   expect(await screen.findByText(/달성한 적이 있습니다/)).toBeInTheDocument()
   expect(screen.queryByText('오늘 목표를 모두 달성했습니다.')).not.toBeInTheDocument()
+})
+
+const SUGGESTION = { suggestionId: 's1', title: '1,500보 더 걷기', expiresAt: '2099-01-01T03:30:00Z' }
+const QUEST = { questId: 'q1', title: '1,500보 더 걷기', metric: 'STEPS', targetValue: 1500, currentValue: 0, rewardXp: 5, expiredAt: '2098-12-31T14:59:59Z' }
+const noQuest = () => new Response(null, { status: 204 })
+const suggest = (...suggestions: unknown[]) => replies.set('/games/quest-suggestions', () => json(200, { suggestions }))
+const activeQuest = (reply: () => Response) => replies.set('/games/quests/me/active', reply)
+
+it('제안을 수락하면 진행 중인 퀘스트로 보여 준다', async () => {
+  signedIn()
+  suggest(SUGGESTION)
+  replies.set('/games/quest-suggestions/s1/accept', () => {
+    suggest()
+    activeQuest(() => json(200, QUEST))
+    return json(201, QUEST)
+  })
+  const user = await open('/')
+  await user.click(await screen.findByRole('link', { name: /새 제안 1개/ }))
+  expect(await screen.findByText('레벨 3')).toBeInTheDocument()
+  expect(screen.getByText('다음 레벨까지 55XP')).toBeInTheDocument()
+  await user.click(await screen.findByRole('button', { name: '수락' }))
+  expect(await screen.findByRole('progressbar', { name: '걸음' })).toHaveAttribute('aria-valuenow', '0')
+  expect(screen.getByText(/오후 11:59까지 끝내면 5XP/)).toBeInTheDocument()
+  expect(await screen.findByText(/지금 받은 제안이 없습니다/)).toBeInTheDocument()
+  expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
+})
+
+it('수락하기 전에 보낸 조회가 늦게 도착해도 새 퀘스트를 지우거나 완료로 보지 않는다', async () => {
+  signedIn()
+  suggest(SUGGESTION)
+  const user = await open('/quests')
+  await screen.findByText('진행 중인 퀘스트가 없습니다.')
+  // 다시 불러온 조회의 응답을 붙잡아 둔다
+  let replyLate!: (r: Response) => void
+  const late = new Promise<Response>((resolve) => { replyLate = resolve })
+  activeQuest(() => late as unknown as Response)
+  act(() => { window.dispatchEvent(new Event('visibilitychange')) })
+  await vi.waitFor(() => expect(sent.filter((r) => r.path === '/games/quests/me/active').length).toBeGreaterThan(1))
+  replies.set('/games/quest-suggestions/s1/accept', () => {
+    activeQuest(() => json(200, QUEST))
+    return json(201, QUEST)
+  })
+  await user.click(screen.getByRole('button', { name: '수락' }))
+  await screen.findByRole('progressbar', { name: '걸음' })
+  // 늦은 응답이 화면에 반영될 시간을 준다
+  await act(async () => {
+    replyLate(noQuest())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  })
+  expect(screen.getByRole('progressbar', { name: '걸음' })).toBeInTheDocument()
+  expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
+})
+
+it('이미 만료된 제안이면 이유를 알리고 목록에서 뺀다', async () => {
+  signedIn()
+  suggest(SUGGESTION)
+  replies.set('/games/quest-suggestions/s1/accept', () => {
+    suggest()
+    return json(410, { code: 'SUGGESTION_EXPIRED', message: '제안이 만료되었습니다.' })
+  })
+  const user = await open('/quests')
+  await user.click(await screen.findByRole('button', { name: '수락' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('제안이 만료되었습니다.')
+  expect(await screen.findByText(/지금 받은 제안이 없습니다/)).toBeInTheDocument()
+})
+
+it('진행 중인 퀘스트가 있으면 수락 버튼 대신 이유를 보여 준다', async () => {
+  signedIn()
+  suggest(SUGGESTION)
+  activeQuest(() => json(200, QUEST))
+  await open('/quests')
+  const item = await screen.findByRole('listitem', { name: SUGGESTION.title })
+  expect(await screen.findByText('진행 중인 퀘스트를 끝내면 수락할 수 있습니다.')).toBeInTheDocument()
+  expect(within(item).queryByRole('button', { name: '수락' })).not.toBeInTheDocument()
+  expect(within(item).getByRole('button', { name: '거절' })).toBeInTheDocument()
+  expect(screen.queryByLabelText(/새 제안/)).not.toBeInTheDocument()
+})
+
+/** 진행 중인 퀘스트를 본 뒤 운동을 저장한다. 시간은 vi.advanceTimersByTimeAsync로만 흐른다. */
+async function saveWorkoutDuringQuest(quest: typeof QUEST) {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  signedIn()
+  activeQuest(() => json(200, quest))
+  replies.set(`POST ${WORKOUTS}`, () => json(201, RUN))
+  await open('/')
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  await user.click(await screen.findByRole('link', { name: '운동 입력' }))
+  await user.click(screen.getByLabelText('달리기'))
+  await user.type(screen.getByLabelText('시간 (분)'), '30')
+  await user.type(screen.getByLabelText('걸음 (선택)'), '4000')
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  await screen.findByRole('heading', { name: '오늘 한 운동' })
+  return user
+}
+const questLoads = () => sent.filter((r) => r.path === '/games/quests/me/active').length
+
+it('운동을 저장한 뒤 퀘스트가 늦게 완료돼도 알려 주고, 30초가 지나면 그만 불러온다', async () => {
+  const user = await saveWorkoutDuringQuest(QUEST)
+  expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
+  activeQuest(noQuest)
+  await act(() => vi.advanceTimersByTimeAsync(4_000))
+  expect(screen.getByText('퀘스트 완료, +5XP')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '닫기' }))
+  expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
+
+  await act(() => vi.advanceTimersByTimeAsync(35_000))
+  const loads = questLoads()
+  expect(loads).toBeGreaterThan(8)
+  await act(() => vi.advanceTimersByTimeAsync(60_000))
+  expect(questLoads()).toBe(loads)
+})
+
+it('마감이 지나 사라진 퀘스트는 완료로 보지 않는다', async () => {
+  await saveWorkoutDuringQuest({ ...QUEST, expiredAt: new Date(Date.now() + 3_000).toISOString() })
+  activeQuest(noQuest)
+  await act(() => vi.advanceTimersByTimeAsync(10_000))
+  expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
 })

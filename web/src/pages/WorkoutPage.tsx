@@ -8,7 +8,7 @@ import { Field } from '../components/Field'
 import { Page } from '../components/Page'
 import { QueryView } from '../components/QueryView'
 import {
-  WORKOUT_TYPES, addWorkout, deleteWorkout, updateWorkout, useRefreshToday, workoutsQuery,
+  WORKOUT_TYPES, addWorkout, deleteWorkout, updateWorkout, useRefreshAfterWorkout, workoutsQuery,
   type Workout, type WorkoutType, type WorkoutValues,
 } from '../health/health'
 import { newId } from '../health/uuid'
@@ -54,7 +54,7 @@ const isGone = (e: unknown): e is ApiError =>
 /** 바꾼 뒤 새 값을 불러오고 오늘 화면으로 간다. 이미 바꿀 수 없는 운동이면 이유를 오늘 화면에서 보여 준다. */
 function useChange() {
   const navigate = useNavigate()
-  const refreshToday = useRefreshToday()
+  const refresh = useRefreshAfterWorkout()
   return async (change: () => Promise<unknown>) => {
     let notice: string | undefined
     try {
@@ -64,7 +64,7 @@ function useChange() {
       notice = e.message
     }
     navigate('/', { replace: true, state: { notice } })
-    void refreshToday()
+    void refresh()
   }
 }
 

@@ -1,8 +1,8 @@
 import { queryOptions, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/ApiError'
 import { api } from '../auth/session'
-
-export type MetricType = 'STEPS' | 'ACTIVE_MINUTES' | 'ACTIVE_CALORIES'
+import { watchGame } from '../game/game'
+import type { MetricType } from './metrics'
 
 export interface Metric {
   type: MetricType
@@ -76,10 +76,10 @@ export const goalQuery = queryOptions({
   },
 })
 
-/** 운동이 바뀌면 달성률과 운동 목록을 함께 다시 불러온다. */
-export function useRefreshToday() {
+/** 운동이 바뀌면 달성률과 운동 목록을 다시 불러오고, 퀘스트가 바뀌는지 잠시 지켜본다. */
+export function useRefreshAfterWorkout() {
   const client = useQueryClient()
-  return () => client.invalidateQueries({ queryKey: ['today'] })
+  return () => Promise.all([client.invalidateQueries({ queryKey: ['today'] }), watchGame(client)])
 }
 
 export const updateWorkout = (workoutId: string, values: WorkoutValues) =>

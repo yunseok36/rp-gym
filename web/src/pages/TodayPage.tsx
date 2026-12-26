@@ -2,20 +2,16 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import { logout } from '../auth/session'
 import { Button } from '../components/Button'
+import { Meter } from '../components/Meter'
 import { Page } from '../components/Page'
 import { QueryView } from '../components/QueryView'
 import {
   DEFAULT_GOAL, WORKOUT_TYPES, goalQuery, summaryQuery, workoutsQuery,
-  type Goal, type Metric, type MetricType, type TodaySummary, type Workout,
+  type Goal, type Metric, type TodaySummary, type Workout,
 } from '../health/health'
+import { formatNumber, type MetricType } from '../health/metrics'
 import styles from './TodayPage.module.css'
 
-const METRICS: Record<MetricType, { label: string; unit: string }> = {
-  STEPS: { label: '걸음', unit: '보' },
-  ACTIVE_MINUTES: { label: '활동 시간', unit: '분' },
-  ACTIVE_CALORIES: { label: '칼로리', unit: 'kcal' },
-}
-const number = new Intl.NumberFormat('ko-KR')
 // "2026-12-26"은 UTC 자정으로 해석되므로 UTC로 표시해야 날짜가 밀리지 않는다
 const day = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' })
 
@@ -83,20 +79,9 @@ function Progress({ summary, goal }: { summary: TodaySummary; goal: Goal }) {
         </p>
       )}
       <ul className={styles.metrics}>
-        {metrics.map(({ type, target, achieved, rate }) => {
-          const { label, unit } = METRICS[type]
-          return (
-            <li key={type} data-type={type}>
-              <div className={styles.figures}>
-                <span>{label}</span>
-                <span><strong>{number.format(achieved)}</strong> / {number.format(target)}{unit}</span>
-              </div>
-              <div className={styles.bar} role="progressbar" aria-label={label} aria-valuenow={rate} aria-valuemin={0} aria-valuemax={100}>
-                <div style={{ width: `${rate}%` }} />
-              </div>
-            </li>
-          )
-        })}
+        {metrics.map(({ type, target, achieved, rate }) => (
+          <li key={type}><Meter metric={type} value={achieved} target={target} rate={rate} /></li>
+        ))}
       </ul>
     </>
   )
@@ -111,7 +96,7 @@ function WorkoutList({ workouts }: { workouts: Workout[] }) {
           <Link to={`/workouts/${w.workoutId}`} aria-label={`${WORKOUT_TYPES[w.type]} ${w.activeMinutes}분 수정`}>
             <strong>{WORKOUT_TYPES[w.type]}</strong>
             <span>
-              {[`${w.activeMinutes}분`, w.steps > 0 && `${number.format(w.steps)}보`, w.activeCalories > 0 && `${number.format(w.activeCalories)}kcal`]
+              {[`${w.activeMinutes}분`, w.steps > 0 && `${formatNumber(w.steps)}보`, w.activeCalories > 0 && `${formatNumber(w.activeCalories)}kcal`]
                 .filter(Boolean).join(', ')}
             </span>
           </Link>
