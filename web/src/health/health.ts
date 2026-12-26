@@ -12,11 +12,12 @@ export interface Metric {
   isAchieved: boolean
 }
 
-export interface TodaySummary {
+/** 하루의 달성률. 오늘과 주간 응답의 하루가 같은 모양이다 */
+export interface DailySummary {
   activityDate: string
-  /** 오늘 한 번이라도 모두 달성했으면 true. 이후 운동을 줄이거나 지워도 유지된다 */
+  /** 그날 한 번이라도 모두 달성했으면 true. 이후 운동을 줄이거나 지워도 유지된다 */
   allGoalsAchieved: boolean
-  /** 오늘 기록이 없으면 빈 배열 */
+  /** 그날 기록이 없으면 빈 배열 */
   metrics: Metric[]
 }
 
@@ -55,7 +56,13 @@ const WORKOUTS = '/health-activities/workouts'
 
 export const summaryQuery = queryOptions({
   queryKey: ['today', 'summary'],
-  queryFn: () => api<TodaySummary>('/health-summary/today'),
+  queryFn: () => api<DailySummary>('/health-summary/today'),
+})
+
+/** 오늘을 포함한 최근 7일. days는 오래된 날부터 항상 7개다 */
+export const weeklyQuery = queryOptions({
+  queryKey: ['weekly'],
+  queryFn: () => api<{ to: string; achievedDays: number; days: DailySummary[] }>('/health-summary/weekly'),
 })
 
 export const workoutsQuery = queryOptions({
@@ -79,7 +86,11 @@ export const goalQuery = queryOptions({
 /** 운동이 바뀌면 달성률과 운동 목록을 다시 불러오고, 퀘스트가 바뀌는지 잠시 지켜본다. */
 export function useRefreshAfterWorkout() {
   const client = useQueryClient()
-  return () => Promise.all([client.invalidateQueries({ queryKey: ['today'] }), watchGame(client)])
+  return () => Promise.all([
+    client.invalidateQueries({ queryKey: ['today'] }),
+    client.invalidateQueries({ queryKey: weeklyQuery.queryKey }),
+    watchGame(client),
+  ])
 }
 
 export const updateWorkout = (workoutId: string, values: WorkoutValues) =>
@@ -101,5 +112,6 @@ export async function deleteWorkout(workoutId: string): Promise<void> {
   }
 }
 
-export const registerGoal = (goal: Record<keyof Goal, number | null>) =>
-  api<Goal>('/daily-goals/me', { method: 'POST', body: goal })
+type GoalInput = Record<keyof Goal, number | null>
+export const registerGoal = (goal: GoalInput) => api<Goal>('/daily-goals/me', { method: 'POST', body: goal })
+export const updateGoal = (goal: GoalInput) => api<Goal>('/daily-goals/me', { method: 'PUT', body: goal })

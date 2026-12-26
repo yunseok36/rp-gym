@@ -12,3 +12,4 @@
 .header a { padding: 10px 12px; color: inherit; font-weight: 600; }
 .content { max-width: 640px; margin: 0 auto; padding: 24px 20px calc(32px + env(safe-area-inset-bottom)); }
 .content form { display: grid; gap: 18px; }
+.notice { margin: 0 0 20px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; }

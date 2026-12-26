@@ -3,11 +3,13 @@ import { restore } from './auth/session'
 import { useSessionStatus } from './auth/useSessionStatus'
 import { Button } from './components/Button'
 import { SignedInLayout } from './components/SignedInLayout'
+import { AccountPage } from './pages/AccountPage'
 import { GoalPage } from './pages/GoalPage'
 import { LoginPage } from './pages/LoginPage'
 import { QuestPage } from './pages/QuestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { TodayPage } from './pages/TodayPage'
+import { WeeklyPage } from './pages/WeeklyPage'
 import { EditWorkoutPage, NewWorkoutPage } from './pages/WorkoutPage'
 
 export function App() {
@@ -31,6 +33,8 @@ export function App() {
         <Route element={<SignedInLayout />}>
           <Route index element={<TodayPage />} />
           <Route path="quests" element={<QuestPage />} />
+          <Route path="weekly" element={<WeeklyPage />} />
+          <Route path="account" element={<AccountPage />} />
         </Route>
         <Route path="goal" element={<GoalPage />} />
         <Route path="workouts/new" element={<NewWorkoutPage />} />

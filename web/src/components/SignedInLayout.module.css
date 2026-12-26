@@ -6,7 +6,7 @@
   border-top: 1px solid var(--track); background: var(--bg);
 }
 .bottom nav a {
-  flex: 1; max-width: 320px; min-height: 58px;
+  flex: 1; max-width: 160px; min-height: 58px;
   display: flex; align-items: center; justify-content: center; gap: 6px;
   border-top: 4px solid transparent; color: var(--muted); font-weight: 600; text-decoration: none;
 }
