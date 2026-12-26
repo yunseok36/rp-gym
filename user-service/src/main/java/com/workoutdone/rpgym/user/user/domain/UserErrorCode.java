@@ -28,6 +28,13 @@ public enum UserErrorCode implements ErrorCode {
             "이메일 또는 비밀번호가 일치하지 않습니다."
     ),
 
+    // 401이면 클라이언트가 로그인 만료로 오해해 재발급을 시도하므로 400으로 응답
+    CURRENT_PASSWORD_MISMATCH(
+            "CURRENT_PASSWORD_MISMATCH",
+            HttpStatus.BAD_REQUEST,
+            "현재 비밀번호가 일치하지 않습니다."
+    ),
+
     ACCOUNT_SUSPENDED(
             "ACCOUNT_SUSPENDED",
             HttpStatus.FORBIDDEN,

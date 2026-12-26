@@ -1,14 +1,12 @@
 package com.workoutdone.rpgym.user.user.application;
 
 import com.workoutdone.rpgym.common.exception.BaseException;
-import com.workoutdone.rpgym.common.exception.CommonErrorCode;
 import com.workoutdone.rpgym.user.user.domain.User;
 import com.workoutdone.rpgym.user.user.domain.UserErrorCode;
 import com.workoutdone.rpgym.user.user.domain.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,7 +19,6 @@ public class UpdateMyAccountService {
     private static final String NICKNAME_UNIQUE_CONSTRAINT = "ux_users_nickname_active";
 
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
 
     public UpdateMyAccountResult updateMyAccount(UpdateMyAccountCommand command) {
         User user = userRepository.findByIdAndDeletedAtIsNull(command.getUserId())
@@ -36,13 +33,6 @@ public class UpdateMyAccountService {
         // 빈 문자열은 "Slack 연결 끊기"다
         if (command.getSlackId() != null) {
             user.changeSlackId(command.getSlackId());
-        }
-
-        // currentPassword만 있고 newPassword가 없으면 비밀번호 변경 없이 다른 필드만 수정
-        if (command.getNewPassword() != null) {
-            validateCurrentPasswordProvided(command.getCurrentPassword());
-            validateCurrentPasswordMatches(command.getCurrentPassword(), user);
-            user.changePassword(passwordEncoder.encode(command.getNewPassword()));
         }
 
         // updatedAt(@LastModifiedDate)은 실제 UPDATE가 flush될 때 갱신되는데, 트랜잭션 커밋 시점까지
@@ -92,19 +82,5 @@ public class UpdateMyAccountService {
         }
 
         return null;
-    }
-
-    // newPassword를 보낼 때 currentPassword가 없으면 INVALID_INPUT으로 처리
-    private void validateCurrentPasswordProvided(String currentPassword) {
-        if (currentPassword == null || currentPassword.isBlank()) {
-            throw new BaseException(CommonErrorCode.INVALID_INPUT);
-        }
-    }
-
-    //비밀번호 변경 시, 입력한 현재 비밀번호와 회원의 실제 비밀번호가 같은지 검증
-    private void validateCurrentPasswordMatches(String currentPassword, User user) {
-        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
-            throw new BaseException(UserErrorCode.LOGIN_FAILED);
-        }
     }
 }

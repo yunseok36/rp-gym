@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { accountQuery, updateAccount, type Account } from '../account/account'
-import { ApiError } from '../api/ApiError'
 import { logout } from '../auth/session'
 import formStyles from '../components/AuthLayout.module.css'
 import { Button } from '../components/Button'
@@ -32,6 +31,7 @@ export function AccountPage() {
         <QueryView query={account}>{(data) => <ProfileForm account={data} />}</QueryView>
       </section>
       <section className={styles.logout}>
+        <Link to="/password">비밀번호 변경</Link>
         {signOut.isError && <p role="alert">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
         <Button variant="quiet" disabled={signOut.isPending} onClick={() => signOut.mutate()}>로그아웃</Button>
       </section>
@@ -57,10 +57,7 @@ function ProfileForm({ account }: { account: Account }) {
   const [saved, setSaved] = useState(false)
   const { onSubmit, pending, fields, formError } = useSubmit(async (form) => {
     setSaved(false)
-    const nickname = String(form.get('nickname')).trim()
-    // 서버의 수정 API는 빈 닉네임을 거절하지 않으므로 화면에서 막는다
-    if (!nickname) throw new ApiError(400, 'INVALID_INPUT', '입력값을 확인해 주세요.', { nickname: '닉네임을 입력해주세요.' })
-    await updateAccount({ nickname, slackId: String(form.get('slackId')).trim() })
+    await updateAccount({ nickname: String(form.get('nickname')), slackId: String(form.get('slackId')) })
     setSaved(true)
     void client.invalidateQueries({ queryKey: accountQuery.queryKey })
   })

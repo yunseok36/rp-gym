@@ -6,6 +6,7 @@ import { SignedInLayout } from './components/SignedInLayout'
 import { AccountPage } from './pages/AccountPage'
 import { GoalPage } from './pages/GoalPage'
 import { LoginPage } from './pages/LoginPage'
+import { PasswordPage } from './pages/PasswordPage'
 import { QuestPage } from './pages/QuestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { TodayPage } from './pages/TodayPage'
@@ -37,6 +38,7 @@ export function App() {
           <Route path="account" element={<AccountPage />} />
         </Route>
         <Route path="goal" element={<GoalPage />} />
+        <Route path="password" element={<PasswordPage />} />
         <Route path="workouts/new" element={<NewWorkoutPage />} />
         <Route path="workouts/:workoutId" element={<EditWorkoutPage />} />
       </Route>

@@ -7,6 +7,8 @@ import com.workoutdone.rpgym.common.security.UserRole;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqLoginDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqSignUpDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqUpdateMyAccountDto;
+import com.workoutdone.rpgym.user.user.application.ChangePasswordCommand;
+import com.workoutdone.rpgym.user.user.application.ChangePasswordService;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountResult;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountService;
 import com.workoutdone.rpgym.user.user.application.LoginResult;
@@ -36,6 +38,7 @@ import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -49,6 +52,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -87,6 +91,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UpdateMyAccountService updateMyAccountService;
+
+    @MockitoBean
+    private ChangePasswordService changePasswordService;
 
     @MockitoBean
     private WithdrawService withdrawService;
@@ -671,20 +678,66 @@ class UserControllerTest {
     }
 
     @Test
-    @DisplayName("newPassword가 8자 미만이면 400 INVALID_INPUT을 반환한다")
-    void updateMyAccount_newPasswordTooShort() throws Exception {
-        ReqUpdateMyAccountDto request = ReqUpdateMyAccountDto.builder()
-                .currentPassword("myPassw0rd!")
-                .newPassword("short")
-                .build();
-
+    @DisplayName("닉네임을 빈 값으로 수정하면 400 INVALID_INPUT을 반환한다")
+    void updateMyAccount_blankNickname() throws Exception {
         mockMvc.perform(patch(ME_URL)
                         .header("X-User-Id", UUID.randomUUID().toString())
                         .header("X-User-Role", "USER")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
+                        .content("{\"nickname\": \"  \"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.fields[0].field").value("nickname"))
+                .andExpect(jsonPath("$.fields[0].reason").value("닉네임을 입력해주세요."));
+    }
+
+    private ResultActions changePassword(String role, String current, String next) throws Exception {
+        return mockMvc.perform(put(ME_URL + "/password")
+                .header("X-User-Id", UUID.randomUUID().toString())
+                .header("X-User-Role", role)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"currentPassword\": \"" + current + "\", \"newPassword\": \"" + next + "\"}"));
+    }
+
+    @Test
+    @DisplayName("비밀번호를 바꾸면 204와 함께 쿠키를 지운다")
+    void changePassword_success() throws Exception {
+        changePassword("USER", "myPassw0rd!", " newPassw0rd! ")
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge("refreshToken", 0));
+
+        ArgumentCaptor<ChangePasswordCommand> captor = ArgumentCaptor.forClass(ChangePasswordCommand.class);
+        verify(changePasswordService).changePassword(captor.capture());
+        assertThat(captor.getValue().getCurrentPassword()).isEqualTo("myPassw0rd!");
+        assertThat(captor.getValue().getNewPassword()).isEqualTo(" newPassw0rd! ");
+    }
+
+    @Test
+    @DisplayName("현재 비밀번호가 다르면 400 CURRENT_PASSWORD_MISMATCH이고 쿠키는 그대로 둔다")
+    void changePassword_mismatch() throws Exception {
+        willThrow(new BaseException(UserErrorCode.CURRENT_PASSWORD_MISMATCH))
+                .given(changePasswordService).changePassword(any());
+
+        changePassword("USER", "wrongPassword!", "newPassw0rd!")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CURRENT_PASSWORD_MISMATCH"))
+                .andExpect(cookie().doesNotExist("refreshToken"));
+    }
+
+    @Test
+    @DisplayName("현재 비밀번호가 비었거나 새 비밀번호가 짧으면 400 INVALID_INPUT을 반환한다")
+    void changePassword_invalid() throws Exception {
+        changePassword("USER", "", "newPassw0rd!")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("currentPassword"));
+        changePassword("USER", "myPassw0rd!", "short")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields[0].field").value("newPassword"));
+    }
+
+    @Test
+    @DisplayName("ADMIN은 이 API로 비밀번호를 바꿀 수 없다")
+    void changePassword_adminForbidden() throws Exception {
+        changePassword("ADMIN", "myPassw0rd!", "newPassw0rd!").andExpect(status().isForbidden());
     }
 
     @Test
