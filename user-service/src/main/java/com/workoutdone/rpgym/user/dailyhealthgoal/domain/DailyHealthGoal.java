@@ -62,4 +62,11 @@ public class DailyHealthGoal extends BaseCreatedUpdatedDeletedEntity {
                 activeCaloriesGoal != null ? activeCaloriesGoal : DEFAULT_ACTIVE_CALORIES_GOAL
         );
     }
+
+    /** 세 목표를 모두 바꾼다. 이미 첫 활동을 기록한 날에는 다음 날부터 적용된다. (docs/daily-goal.md) */
+    public void change(int stepGoal, int activeMinutesGoal, int activeCaloriesGoal) {
+        this.stepGoal = stepGoal;
+        this.activeMinutesGoal = activeMinutesGoal;
+        this.activeCaloriesGoal = activeCaloriesGoal;
+    }
 }
