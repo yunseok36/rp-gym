@@ -835,6 +835,8 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/service-url.inc:/etc/nginx/conf.d/service-url.inc:ro
+      - ./deploy/blue/web:/usr/share/nginx/web/blue:ro
+      - ./deploy/green/web:/usr/share/nginx/web/green:ro
       - ./nginx/docker-entrypoint.d/40-zipkin-htpasswd.sh:/docker-entrypoint.d/40-zipkin-htpasswd.sh:ro
       - ./nginx/docker-entrypoint.d/50-kafka-ui-htpasswd.sh:/docker-entrypoint.d/50-kafka-ui-htpasswd.sh:ro
 

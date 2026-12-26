@@ -67,6 +67,12 @@ else
     exit 1
 fi
 
+# 웹 파일 없이 전환하면 화면이 열리지 않으므로 먼저 확인
+if [ ! -f "${PROJECT_PATH}/deploy/${TARGET}/web/index.html" ]; then
+    echo "Web files not found: deploy/${TARGET}/web"
+    exit 1
+fi
+
 echo "Current Environment : ${BEFORE}"
 echo "Deploy Target       : ${TARGET}"
 
@@ -110,6 +116,21 @@ else
     echo "No previous environment detected. Treating as initial deployment."
 fi
 
+# Nginx가 바라볼 Gateway와 웹 화면을 한 번에 정한다
+write_service_url() {
+    local COLOR="$1"
+
+    cat > "${NGINX_CONF}" <<EOF
+upstream gateway {
+    server gateway-${COLOR}:19001;
+}
+
+map \$host \$web_root {
+    default /usr/share/nginx/web/${COLOR};
+}
+EOF
+}
+
 # 롤백
 rollback() {
     echo "Rollback Start"
@@ -118,11 +139,7 @@ rollback() {
     if [ "${HAS_BEFORE_ENV}" = true ]; then
         echo "Restoring previous environment: gateway-${BEFORE}"
 
-        cat > "${NGINX_CONF}" <<EOF
-upstream gateway {
-    server gateway-${BEFORE}:19001;
-}
-EOF
+        write_service_url "${BEFORE}"
 
         # 배포 시작 당시 Nginx가 실행 중이었다면
         # 설정을 되돌린 후 reload
@@ -183,11 +200,7 @@ EOF
         fi
 
         # 최초 상태의 service-url.inc 유지
-        cat > "${NGINX_CONF}" <<EOF
-upstream gateway {
-    server gateway-${BEFORE}:19001;
-}
-EOF
+        write_service_url "${BEFORE}"
     fi
 
     echo "Stopping target environment: ${TARGET}"
@@ -268,27 +281,36 @@ wait_for_previous_gateway() {
     return 1
 }
 
+# Nginx를 거친 응답 코드
+nginx_status() {
+    curl \
+        --max-time 2 \
+        -s \
+        -o /dev/null \
+        -w "%{http_code}" \
+        "http://localhost$1" || true
+}
+
 # Nginx 트래픽 확인
+# 웹 화면은 Gateway가 죽어도 200이므로 API를 따로 확인한다
+# 토큰 없이 부른 API에 Gateway가 401로 답하면 Gateway까지 연결된 것이다
 wait_for_nginx_traffic() {
-    local HTTP_CODE
+    local WEB_CODE
+    local API_CODE
 
     echo "Waiting for Nginx traffic..."
 
     for ((i=1; i<=NGINX_READY_RETRIES; i++)); do
 
-        HTTP_CODE=$(curl \
-            --max-time 2 \
-            -s \
-            -o /dev/null \
-            -w "%{http_code}" \
-            http://localhost/ || true)
+        WEB_CODE=$(nginx_status /)
+        API_CODE=$(nginx_status /api/v1/users/me)
 
-        if [[ "${HTTP_CODE}" =~ ^[1-4][0-9][0-9]$ ]]; then
-            echo "Nginx traffic is available. HTTP status: ${HTTP_CODE}"
+        if [ "${WEB_CODE}" = "200" ] && [ "${API_CODE}" = "401" ]; then
+            echo "Nginx traffic is available. web: ${WEB_CODE}, api: ${API_CODE}"
             return 0
         fi
 
-        echo "Nginx traffic is not available yet: ${HTTP_CODE:-000} (attempt ${i}/${NGINX_READY_RETRIES})"
+        echo "Nginx traffic is not available yet. web: ${WEB_CODE:-000}, api: ${API_CODE:-000} (attempt ${i}/${NGINX_READY_RETRIES})"
 
         sleep "${NGINX_READY_INTERVAL}"
     done
@@ -344,11 +366,7 @@ echo "Target environment is healthy."
 # Nginx 대상 환경 전환
 echo "Switch Nginx to gateway-${TARGET}"
 
-cat > "${NGINX_CONF}" <<EOF
-upstream gateway {
-    server gateway-${TARGET}:19001;
-}
-EOF
+write_service_url "${TARGET}"
 
 # 최초 Nginx 기동
 if [ "${NGINX_WAS_RUNNING}" = false ]; then

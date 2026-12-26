@@ -261,6 +261,16 @@ jobs:
       - name: Build
         run: npm run build
 
+      # main 배포용 웹 파일. uses에는 위의 working-directory가 적용되지 않아 web/부터 적는다
+      - name: Upload Web Files
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-files
+          path: web/dist
+          if-no-files-found: error
+          retention-days: 7
+
   # CD
   deploy:
     name: Deploy
@@ -293,6 +303,13 @@ jobs:
         with:
           name: application-jars
           path: artifacts
+
+      # 웹 파일 Artifact 다운로드
+      - name: Download Web Files
+        uses: actions/download-artifact@v4
+        with:
+          name: web-files
+          path: web-files
 
       # SSH 설정
       - name: Setup SSH
@@ -520,6 +537,24 @@ jobs:
             -i ~/.ssh/ec2.pem \
             artifacts/notification-service/build/libs/notification-service.jar \
             ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/deploy/${TARGET}/notification/app.jar
+
+      # 배포 대상 환경에 웹 파일 전달
+      # Nginx가 두 폴더를 마운트하고 있으므로 폴더는 지우지 않고 안의 파일만 바꾼다
+      - name: Upload Web Files
+        run: |
+          TARGET="${{ steps.target.outputs.target }}"
+
+          ssh \
+            -i ~/.ssh/ec2.pem \
+            ubuntu@${{ secrets.EC2_HOST }} \
+            "mkdir -p /home/ubuntu/rp-gym/deploy/blue/web \
+                      /home/ubuntu/rp-gym/deploy/green/web && \
+             find /home/ubuntu/rp-gym/deploy/${TARGET}/web -mindepth 1 -delete"
+
+          scp -r \
+            -i ~/.ssh/ec2.pem \
+            web-files/. \
+            ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/deploy/${TARGET}/web/
 
       # deploy.sh 전달
       - name: Upload deploy script

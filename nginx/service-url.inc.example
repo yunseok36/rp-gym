@@ -1,3 +1,7 @@
 upstream gateway {
     server gateway-blue:19001;
 }
+
+map $host $web_root {
+    default /usr/share/nginx/web/blue;
+}
