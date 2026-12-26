@@ -4,17 +4,20 @@ import com.workoutdone.rpgym.common.constant.HeaderConstants;
 import com.workoutdone.rpgym.common.security.RequireRole;
 import com.workoutdone.rpgym.common.security.UserRole;
 import com.workoutdone.rpgym.user.dailyhealthgoal.adapter.in.web.dto.ReqRegisterDailyHealthGoalDto;
+import com.workoutdone.rpgym.user.dailyhealthgoal.adapter.in.web.dto.ReqUpdateDailyHealthGoalDto;
 import com.workoutdone.rpgym.user.dailyhealthgoal.adapter.in.web.dto.ResDailyHealthGoalDto;
 import com.workoutdone.rpgym.user.dailyhealthgoal.application.GetDailyHealthGoalResult;
 import com.workoutdone.rpgym.user.dailyhealthgoal.application.GetDailyHealthGoalService;
 import com.workoutdone.rpgym.user.dailyhealthgoal.application.RegisterDailyHealthGoalResult;
 import com.workoutdone.rpgym.user.dailyhealthgoal.application.RegisterDailyHealthGoalService;
+import com.workoutdone.rpgym.user.dailyhealthgoal.application.UpdateDailyHealthGoalService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +32,7 @@ public class DailyHealthGoalController {
 
     private final RegisterDailyHealthGoalService registerDailyHealthGoalService;
     private final GetDailyHealthGoalService getDailyHealthGoalService;
+    private final UpdateDailyHealthGoalService updateDailyHealthGoalService;
 
     // 본인 명의로만 등록 가능하므로 USER role만 허용 (ADMIN 제외)
     // X-User-Role 검증은 RoleAuthorizationInterceptor가 처리
@@ -43,6 +47,18 @@ public class DailyHealthGoalController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(ResDailyHealthGoalDto.from(result));
+    }
+
+    // 본인 명의의 목표만 수정 가능하므로 USER role만 허용 (ADMIN 제외)
+    @RequireRole(UserRole.USER)
+    @PutMapping("/me")
+    public ResponseEntity<ResDailyHealthGoalDto> updateDailyHealthGoal(
+            @RequestHeader(HeaderConstants.USER_ID) UUID userId,
+            @Valid @RequestBody ReqUpdateDailyHealthGoalDto request
+    ) {
+        GetDailyHealthGoalResult result = updateDailyHealthGoalService.updateDailyHealthGoal(request.toCommand(userId));
+
+        return ResponseEntity.ok(ResDailyHealthGoalDto.from(result));
     }
 
     // 본인 명의의 목표만 조회 가능하므로 USER role만 허용 (ADMIN 제외)
