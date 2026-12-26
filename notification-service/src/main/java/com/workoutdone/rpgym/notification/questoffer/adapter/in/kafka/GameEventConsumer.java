@@ -116,8 +116,8 @@ public class GameEventConsumer {
 
         UserInfoResponse userInfo = userServiceClient.getUserInfo(envelope.userId());
         if (userInfo.slackId() == null || userInfo.slackId().isBlank()) {
-            // 재시도해도 slackId가 저절로 생기지 않으니 계약 위반으로 보고 넘어간다.
-            log.error("slackId가 없어 발송할 수 없다. userId={}", envelope.userId());
+            // slackId는 선택 항목이다. Slack을 쓰지 않는 사용자는 웹에서 제안을 본다.
+            log.info("slackId가 없어 발송하지 않는다. userId={}", envelope.userId());
             return;
         }
 

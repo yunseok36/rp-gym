@@ -60,8 +60,8 @@ public class PartyQuestCreatedHandler {
             try {
                 UserInfoResponse userInfo = userServiceClient.getUserInfo(userId);
                 if (userInfo.slackId() == null || userInfo.slackId().isBlank()) {
-                    // 재시도해도 slackId가 저절로 생기지 않는다.
-                    log.warn("slackId가 없어 발송하지 않는다. partyQuestId={} userId={}",
+                    // slackId는 선택 항목이다.
+                    log.info("slackId가 없어 발송하지 않는다. partyQuestId={} userId={}",
                             data.partyQuestId(), userId);
                     skipped++;
                     continue;

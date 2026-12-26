@@ -155,6 +155,30 @@ class UserControllerTest {
     }
 
     @Test
+    @DisplayName("Slack ID 없이도 가입할 수 있다")
+    void signUp_withoutSlackId() throws Exception {
+        given(signUpService.signUp(any())).willReturn(SignUpResult.builder()
+                .id(UUID.randomUUID())
+                .email("healthuser@example.com")
+                .nickname("헬스퀘스트유저")
+                .role(UserRole.USER)
+                .status(UserStatus.ACTIVE)
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        mockMvc.perform(post(SIGNUP_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email": "healthuser@example.com", "password": "myPassw0rd!", "nickname": "헬스퀘스트유저"}
+                                """))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<SignUpCommand> captor = ArgumentCaptor.forClass(SignUpCommand.class);
+        verify(signUpService).signUp(captor.capture());
+        assertThat(captor.getValue().getSlackId()).isNull();
+    }
+
+    @Test
     @DisplayName("이메일 형식이 아니면 400 INVALID_INPUT을 반환한다")
     void signUp_invalidEmail() throws Exception {
         ReqSignUpDto request = ReqSignUpDto.builder()
