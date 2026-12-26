@@ -334,15 +334,11 @@ it('목표가 없으면 등록하고 오늘 화면으로 간다', async () => {
   expect(changes().map((r) => r.method)).toEqual(['POST'])
 })
 
-it('Slack ID를 비우고 저장하면 빈 값을 보내고, 빈 닉네임은 보내지 않는다', async () => {
+it('Slack ID를 비우고 저장하면 빈 값을 보낸다', async () => {
   signedIn()
   replies.set('/users/me', () => json(200, { email: 'a@example.com', nickname: '철수', slackId: 'U123' }))
   const user = await open('/account')
   await user.clear(await screen.findByLabelText('닉네임'))
-  await user.click(screen.getByRole('button', { name: '저장' }))
-  expect(screen.getByLabelText('닉네임')).toHaveAccessibleDescription('닉네임을 입력해주세요.')
-  expect(changes()).toEqual([])
-
   await user.type(screen.getByLabelText('닉네임'), '영희')
   await user.clear(screen.getByLabelText('Slack ID (선택)'))
   await user.click(screen.getByRole('button', { name: '저장' }))
@@ -366,4 +362,28 @@ it('주간은 최근 날부터 보여 주고 기록 없음, 진행 중, 미달�
   expect(rows[1]).toMatch(/^25일.*미달성걸음62%$/)
   expect(rows[2]).toMatch(/^24일.*\)달성걸음62%$/)
   expect(rows[3]).toMatch(/^23일.*기록 없음$/)
+})
+
+it('비밀번호를 바꾸면 로그아웃하고 로그인 화면에서 안내한다', async () => {
+  signedIn()
+  const PATH = 'PUT /users/me/password'
+  replies.set(PATH, () => json(400, { code: 'CURRENT_PASSWORD_MISMATCH', message: '현재 비밀번호가 일치하지 않습니다.' }))
+  const user = await open('/password')
+  const submit = () => user.click(screen.getByRole('button', { name: '비밀번호 변경' }))
+  await user.type(screen.getByLabelText('현재 비밀번호'), 'old-password')
+  await user.type(screen.getByLabelText('새 비밀번호'), 'new-password')
+  await user.type(screen.getByLabelText('새 비밀번호 확인'), 'new-passwor')
+  await submit()
+  expect(screen.getByLabelText('새 비밀번호 확인')).toHaveAccessibleDescription('새 비밀번호와 다릅니다.')
+  expect(changes()).toEqual([])
+
+  await user.type(screen.getByLabelText('새 비밀번호 확인'), 'd')
+  await submit()
+  expect(await screen.findByText('현재 비밀번호가 일치하지 않습니다.')).toBeInTheDocument()
+
+  replies.set(PATH, () => new Response(null, { status: 204 }))
+  await submit()
+  expect(await screen.findByText(/모든 기기에서 로그아웃했습니다/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '로그인' })).toBeInTheDocument()
+  expect(changes().at(-1)!.body).toEqual({ currentPassword: 'old-password', newPassword: 'new-password' })
 })

@@ -1,7 +1,6 @@
 package com.workoutdone.rpgym.user.user.application;
 
 import com.workoutdone.rpgym.common.exception.BaseException;
-import com.workoutdone.rpgym.common.exception.CommonErrorCode;
 import com.workoutdone.rpgym.user.user.domain.User;
 import com.workoutdone.rpgym.user.user.domain.UserErrorCode;
 import com.workoutdone.rpgym.user.user.domain.UserRepository;
@@ -13,7 +12,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.sql.SQLException;
@@ -33,9 +31,6 @@ class UpdateMyAccountServiceTest {
     @Mock
     private UserRepository userRepository;
 
-    @Mock
-    private PasswordEncoder passwordEncoder;
-
     @InjectMocks
     private UpdateMyAccountService updateMyAccountService;
 
@@ -45,13 +40,11 @@ class UpdateMyAccountServiceTest {
         return user;
     }
 
-    private UpdateMyAccountCommand command(UUID userId, String nickname, String slackId, String currentPassword, String newPassword) {
+    private UpdateMyAccountCommand command(UUID userId, String nickname, String slackId) {
         return UpdateMyAccountCommand.builder()
                 .userId(userId)
                 .nickname(nickname)
                 .slackId(slackId)
-                .currentPassword(currentPassword)
-                .newPassword(newPassword)
                 .build();
     }
 
@@ -64,7 +57,7 @@ class UpdateMyAccountServiceTest {
         given(userRepository.existsByNicknameAndIdNotAndDeletedAtIsNull("새닉네임", userId)).willReturn(false);
         given(userRepository.saveAndFlush(user)).willReturn(user);
 
-        UpdateMyAccountResult result = updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null, null, null));
+        UpdateMyAccountResult result = updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null));
 
         assertThat(result.getNickname()).isEqualTo("새닉네임");
         assertThat(result.getSlackId()).isEqualTo("U0123ABC456");
@@ -78,7 +71,7 @@ class UpdateMyAccountServiceTest {
         given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
         given(userRepository.saveAndFlush(user)).willReturn(user);
 
-        UpdateMyAccountResult result = updateMyAccountService.updateMyAccount(command(userId, null, "UNEWSLACK1", null, null));
+        UpdateMyAccountResult result = updateMyAccountService.updateMyAccount(command(userId, null, "UNEWSLACK1"));
 
         assertThat(result.getSlackId()).isEqualTo("UNEWSLACK1");
         assertThat(result.getNickname()).isEqualTo("헬스퀘스트유저");
@@ -93,37 +86,7 @@ class UpdateMyAccountServiceTest {
         given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
         given(userRepository.saveAndFlush(user)).willReturn(user);
 
-        assertThat(updateMyAccountService.updateMyAccount(command(userId, null, "", null, null)).getSlackId()).isNull();
-    }
-
-    @Test
-    @DisplayName("currentPassword가 일치하면 새 비밀번호로 변경한다")
-    void updateMyAccount_updatesPassword_whenCurrentPasswordMatches() {
-        UUID userId = UUID.randomUUID();
-        User user = activeUser(userId);
-        given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
-        given(passwordEncoder.matches("myPassw0rd!", user.getPassword())).willReturn(true);
-        given(passwordEncoder.encode("newPassw0rd!")).willReturn("encoded-new-password");
-        given(userRepository.saveAndFlush(user)).willReturn(user);
-
-        updateMyAccountService.updateMyAccount(command(userId, null, null, "myPassw0rd!", "newPassw0rd!"));
-
-        assertThat(user.getPassword()).isEqualTo("encoded-new-password");
-    }
-
-    @Test
-    @DisplayName("currentPassword만 있고 newPassword가 없으면 비밀번호 변경 없이 무시한다")
-    void updateMyAccount_currentPasswordOnlyWithoutNewPassword_ignoresPasswordChange() {
-        UUID userId = UUID.randomUUID();
-        User user = activeUser(userId);
-        given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
-        given(userRepository.saveAndFlush(user)).willReturn(user);
-
-        updateMyAccountService.updateMyAccount(command(userId, null, null, "myPassw0rd!", null));
-
-        assertThat(user.getPassword()).isEqualTo("encoded-current-password");
-        verify(passwordEncoder, never()).matches(any(), any());
-        verify(passwordEncoder, never()).encode(any());
+        assertThat(updateMyAccountService.updateMyAccount(command(userId, null, "")).getSlackId()).isNull();
     }
 
     @Test
@@ -134,38 +97,9 @@ class UpdateMyAccountServiceTest {
         given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
         given(userRepository.existsByNicknameAndIdNotAndDeletedAtIsNull("중복닉네임", userId)).willReturn(true);
 
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "중복닉네임", null, null, null)))
+        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "중복닉네임", null)))
                 .isInstanceOf(BaseException.class)
                 .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(UserErrorCode.NICKNAME_DUPLICATED));
-
-        verify(userRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    @DisplayName("newPassword만 있고 currentPassword가 없으면 INVALID_INPUT 예외를 던진다")
-    void updateMyAccount_newPasswordWithoutCurrentPassword_throwsInvalidInput() {
-        UUID userId = UUID.randomUUID();
-        User user = activeUser(userId);
-        given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
-
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, null, null, null, "newPassw0rd!")))
-                .isInstanceOf(BaseException.class)
-                .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT));
-
-        verify(userRepository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    @DisplayName("currentPassword가 실제 비밀번호와 다르면 LOGIN_FAILED 예외를 던진다")
-    void updateMyAccount_currentPasswordDoesNotMatch_throwsLoginFailed() {
-        UUID userId = UUID.randomUUID();
-        User user = activeUser(userId);
-        given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.of(user));
-        given(passwordEncoder.matches("wrongPassword!", user.getPassword())).willReturn(false);
-
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, null, null, "wrongPassword!", "newPassw0rd!")))
-                .isInstanceOf(BaseException.class)
-                .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(UserErrorCode.LOGIN_FAILED));
 
         verify(userRepository, never()).saveAndFlush(any());
     }
@@ -176,7 +110,7 @@ class UpdateMyAccountServiceTest {
         UUID userId = UUID.randomUUID();
         given(userRepository.findByIdAndDeletedAtIsNull(userId)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "닉네임", null, null, null)))
+        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "닉네임", null)))
                 .isInstanceOf(BaseException.class)
                 .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(UserErrorCode.USER_NOT_FOUND));
     }
@@ -191,7 +125,7 @@ class UpdateMyAccountServiceTest {
         given(userRepository.saveAndFlush(user))
                 .willThrow(dataIntegrityViolationException("ux_users_nickname_active"));
 
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null, null, null)))
+        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null)))
                 .isInstanceOf(BaseException.class)
                 .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(UserErrorCode.NICKNAME_DUPLICATED));
     }
@@ -206,7 +140,7 @@ class UpdateMyAccountServiceTest {
         given(userRepository.saveAndFlush(user))
                 .willThrow(deeplyWrappedDataIntegrityViolationException("ux_users_nickname_active"));
 
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null, null, null)))
+        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null)))
                 .isInstanceOf(BaseException.class)
                 .satisfies(ex -> assertThat(((BaseException) ex).getErrorCode()).isEqualTo(UserErrorCode.NICKNAME_DUPLICATED));
     }
@@ -221,7 +155,7 @@ class UpdateMyAccountServiceTest {
         DataIntegrityViolationException unexpected = dataIntegrityViolationException("some_other_constraint");
         given(userRepository.saveAndFlush(user)).willThrow(unexpected);
 
-        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null, null, null)))
+        assertThatThrownBy(() -> updateMyAccountService.updateMyAccount(command(userId, "새닉네임", null)))
                 .isSameAs(unexpected);
     }
 

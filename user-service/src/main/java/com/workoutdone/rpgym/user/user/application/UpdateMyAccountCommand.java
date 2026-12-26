@@ -16,6 +16,4 @@ public class UpdateMyAccountCommand {
     private UUID userId;
     private String nickname;
     private String slackId;
-    private String currentPassword;
-    private String newPassword;
 }

@@ -3,6 +3,7 @@ package com.workoutdone.rpgym.user.user.adapter.in.web;
 import com.workoutdone.rpgym.common.constant.HeaderConstants;
 import com.workoutdone.rpgym.common.security.RequireRole;
 import com.workoutdone.rpgym.common.security.UserRole;
+import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqChangePasswordDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqLoginDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqSignUpDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ReqUpdateMyAccountDto;
@@ -10,6 +11,7 @@ import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ResLoginDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ResMyAccountDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ResSignUpDto;
 import com.workoutdone.rpgym.user.user.adapter.in.web.dto.ResUpdateMyAccountDto;
+import com.workoutdone.rpgym.user.user.application.ChangePasswordService;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountResult;
 import com.workoutdone.rpgym.user.user.application.GetMyAccountService;
 import com.workoutdone.rpgym.user.user.application.LoginResult;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -54,6 +57,7 @@ public class UserController {
     private final RefreshTokenService refreshTokenService;
     private final GetMyAccountService getMyAccountService;
     private final UpdateMyAccountService updateMyAccountService;
+    private final ChangePasswordService changePasswordService;
     private final WithdrawService withdrawService;
     private final RefreshTokenCookie refreshTokenCookie;
 
@@ -154,6 +158,18 @@ public class UserController {
         return ResponseEntity
                 .status(HttpStatus.OK)
                 .body(ResUpdateMyAccountDto.from(result));
+    }
+
+    // 모든 기기의 Refresh Token을 폐기하므로 이 브라우저의 쿠키도 지운다. 새 비밀번호로 다시 로그인해야 한다
+    @RequireRole(UserRole.USER)
+    @PutMapping("/me/password")
+    public ResponseEntity<Void> changePassword(
+            @RequestHeader(HeaderConstants.USER_ID) UUID userId,
+            @Valid @RequestBody ReqChangePasswordDto request
+    ) {
+        changePasswordService.changePassword(request.toCommand(userId));
+
+        return noContentWithoutCookie();
     }
 
     // USER role만 본인 계정 탈퇴 가능 (ADMIN 제외)

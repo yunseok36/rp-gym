@@ -108,6 +108,13 @@ export async function logout(): Promise<void> {
   channel?.postMessage('signedOut')
 }
 
+/** 비밀번호를 바꾼다. 서버가 모든 기기의 로그인을 끊으므로 이 브라우저의 모든 탭도 로그아웃한다. */
+export async function changePassword(body: { currentPassword: string; newPassword: string }): Promise<void> {
+  await api<void>('/users/me/password', { method: 'PUT', body })
+  update(null, 'signedOut')
+  channel?.postMessage('signedOut')
+}
+
 /** 로그인이 필요한 API를 부른다. Access Token이 만료됐으면 재발급하고 한 번 더 요청한다. */
 export async function api<T>(path: string, options?: RequestOptions): Promise<T> {
   const usedToken = accessToken

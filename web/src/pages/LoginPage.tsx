@@ -4,6 +4,7 @@ import { AuthLayout } from '../components/AuthLayout'
 import styles from '../components/AuthLayout.module.css'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
+import { Notice } from '../components/Notice'
 import { useSubmit } from './useSubmit'
 
 export function LoginPage() {
@@ -15,6 +16,7 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="로그인">
+      <Notice />
       <form onSubmit={onSubmit} noValidate>
         {signedUpEmail && <p role="status" style={{ margin: 0 }}>가입했습니다. 로그인해 주세요.</p>}
         <Field label="이메일" name="email" type="email" autoComplete="username" defaultValue={signedUpEmail} error={fields.email} />
