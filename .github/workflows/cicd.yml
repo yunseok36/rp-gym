@@ -223,12 +223,50 @@ jobs:
             notification-service/build/libs/notification-service.jar
           retention-days: 7
 
+  # 웹 화면 검사. Java 빌드와 동시에 실행한다
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    concurrency:
+      group: web-${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+
+    defaults:
+      run:
+        working-directory: web
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # package-lock.json에 적힌 버전 그대로 설치
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
   # CD
   deploy:
     name: Deploy
 
     # CI가 성공한 경우에만 CD 실행
-    needs: build_and_test
+    needs: [build_and_test, web]
 
     # main에 실제 push된 경우에만 배포
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
