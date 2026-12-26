@@ -304,3 +304,66 @@ it('마감이 지나 사라진 퀘스트는 완료로 보지 않는다', async (
   await act(() => vi.advanceTimersByTimeAsync(10_000))
   expect(screen.queryByText(/퀘스트 완료/)).not.toBeInTheDocument()
 })
+
+const GOAL = { stepGoal: 8000, activeMinutesGoal: 40, activeCaloriesGoal: 200 }
+const started = () => replies.set('/health-summary/today', () => json(200, { activityDate: '2026-12-26', allGoalsAchieved: false,
+  metrics: [{ type: 'STEPS', target: 8000, achieved: 1000, rate: 12, isAchieved: false }] }))
+
+it('등록한 목표를 수정하고, 운동을 시작한 날이면 내일부터 적용된다고 알린다', async () => {
+  signedIn()
+  started()
+  replies.set('/users/me', () => json(200, { email: 'a@example.com', nickname: '철수', slackId: null }))
+  replies.set('/daily-goals/me', () => json(200, GOAL))
+  const user = await open('/account')
+  await user.click(await screen.findByRole('link', { name: '목표 수정' }))
+  expect(await screen.findByLabelText('걸음 (보)')).toHaveValue('8000')
+  await user.clear(screen.getByLabelText('걸음 (보)'))
+  await user.type(screen.getByLabelText('걸음 (보)'), '9000')
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  expect(await screen.findByText('목표를 저장했습니다. 내일부터 적용됩니다.')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '내 정보' })).toBeInTheDocument()
+  expect(changes()).toEqual([{ path: '/daily-goals/me', method: 'PUT', body: { ...GOAL, stepGoal: 9000 } }])
+})
+
+it('목표가 없으면 등록하고 오늘 화면으로 간다', async () => {
+  signedIn()
+  replies.set('POST /daily-goals/me', () => json(201, GOAL))
+  const user = await open('/goal')
+  await user.click(await screen.findByRole('button', { name: '저장' }))
+  await screen.findByRole('heading', { name: '오늘 한 운동' })
+  expect(changes().map((r) => r.method)).toEqual(['POST'])
+})
+
+it('Slack ID를 비우고 저장하면 빈 값을 보내고, 빈 닉네임은 보내지 않는다', async () => {
+  signedIn()
+  replies.set('/users/me', () => json(200, { email: 'a@example.com', nickname: '철수', slackId: 'U123' }))
+  const user = await open('/account')
+  await user.clear(await screen.findByLabelText('닉네임'))
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  expect(screen.getByLabelText('닉네임')).toHaveAccessibleDescription('닉네임을 입력해주세요.')
+  expect(changes()).toEqual([])
+
+  await user.type(screen.getByLabelText('닉네임'), '영희')
+  await user.clear(screen.getByLabelText('Slack ID (선택)'))
+  await user.click(screen.getByRole('button', { name: '저장' }))
+  expect(await screen.findByText('저장했습니다.')).toBeInTheDocument()
+  expect(changes()).toEqual([{ path: '/users/me', method: 'PATCH', body: { nickname: '영희', slackId: '' } }])
+})
+
+it('주간은 최근 날부터 보여 주고 기록 없음, 진행 중, 미달성을 구분한다', async () => {
+  signedIn()
+  const metrics = [{ type: 'STEPS', target: 5000, achieved: 3100, rate: 62, isAchieved: false }]
+  const days = ['20', '21', '22', '23', '24', '25', '26'].map((d) => ({ activityDate: `2026-12-${d}`, allGoalsAchieved: false, metrics: [] as unknown[] }))
+  days[4] = { ...days[4]!, metrics, allGoalsAchieved: true }
+  days[5] = { ...days[5]!, metrics }
+  days[6] = { ...days[6]!, metrics }
+  replies.set('/health-summary/weekly', () => json(200, { from: '2026-12-20', to: '2026-12-26', achievedDays: 1, days }))
+  await open('/weekly')
+  expect(await screen.findByText('1일')).toBeInTheDocument()
+  const rows = screen.getAllByRole('listitem').map((row) => row.textContent)
+  expect(rows).toHaveLength(7)
+  expect(rows[0]).toBe('오늘진행 중걸음62%')
+  expect(rows[1]).toMatch(/^25일.*미달성걸음62%$/)
+  expect(rows[2]).toMatch(/^24일.*\)달성걸음62%$/)
+  expect(rows[3]).toMatch(/^23일.*기록 없음$/)
+})

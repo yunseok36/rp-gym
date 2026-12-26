@@ -5,7 +5,7 @@ import { activeQuestQuery, isCompleted, suggestionsQuery, type Quest } from '../
 import { Button } from './Button'
 import styles from './SignedInLayout.module.css'
 
-/** 오늘, 퀘스트 화면이 함께 쓰는 아래쪽 메뉴와 퀘스트 완료 알림 */
+/** 메뉴에 있는 화면이 함께 쓰는 아래쪽 메뉴와 퀘스트 완료 알림 */
 export function SignedInLayout() {
   const quest = useQuery(activeQuestQuery)
   const suggestions = useQuery(suggestionsQuery)
@@ -31,6 +31,8 @@ export function SignedInLayout() {
             퀘스트
             {count > 0 && <span className={styles.badge} aria-label={`새 제안 ${count}개`}>{count}</span>}
           </NavLink>
+          <NavLink to="/weekly">주간</NavLink>
+          <NavLink to="/account">내 정보</NavLink>
         </nav>
       </div>
     </>

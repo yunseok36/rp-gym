@@ -1,13 +1,12 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useLocation } from 'react-router'
-import { logout } from '../auth/session'
-import { Button } from '../components/Button'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
 import { Meter } from '../components/Meter'
+import { Notice } from '../components/Notice'
 import { Page } from '../components/Page'
 import { QueryView } from '../components/QueryView'
 import {
   DEFAULT_GOAL, WORKOUT_TYPES, goalQuery, summaryQuery, workoutsQuery,
-  type Goal, type Metric, type TodaySummary, type Workout,
+  type Goal, type Metric, type DailySummary, type Workout,
 } from '../health/health'
 import { formatNumber, type MetricType } from '../health/metrics'
 import styles from './TodayPage.module.css'
@@ -19,16 +18,13 @@ export function TodayPage() {
   const summary = useQuery(summaryQuery)
   const workouts = useQuery(workoutsQuery)
   const goal = useQuery(goalQuery)
-  const signOut = useMutation({ mutationFn: logout })
-  const notice: string | undefined = useLocation().state?.notice
 
   return (
     <Page
       title={summary.data ? day.format(new Date(summary.data.activityDate)) : '오늘'}
-      action={<Button variant="quiet" disabled={signOut.isPending} onClick={() => signOut.mutate()}>로그아웃</Button>}
+      action={null}
     >
-      {signOut.isError && <p role="alert">로그아웃하지 못했습니다. 다시 시도해 주세요.</p>}
-      {notice && <p role="status" className={styles.notice}>{notice}</p>}
+      <Notice />
       {goal.data === null && summary.data && <GoalPrompt started={summary.data.metrics.length > 0} />}
 
       <section aria-label="오늘의 달성률">
@@ -67,7 +63,7 @@ function emptyMetrics(goal: Goal): Metric[] {
   return targets.map(([type, target]) => ({ type, target, achieved: 0, rate: 0, isAchieved: false }))
 }
 
-function Progress({ summary, goal }: { summary: TodaySummary; goal: Goal }) {
+function Progress({ summary, goal }: { summary: DailySummary; goal: Goal }) {
   const metrics = summary.metrics.length > 0 ? summary.metrics : emptyMetrics(goal)
   return (
     <>
