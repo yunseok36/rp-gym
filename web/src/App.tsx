@@ -2,9 +2,11 @@ import { Navigate, Outlet, Route, Routes } from 'react-router'
 import { restore } from './auth/session'
 import { useSessionStatus } from './auth/useSessionStatus'
 import { Button } from './components/Button'
-import { HomePage } from './pages/HomePage'
+import { GoalPage } from './pages/GoalPage'
 import { LoginPage } from './pages/LoginPage'
 import { SignUpPage } from './pages/SignUpPage'
+import { TodayPage } from './pages/TodayPage'
+import { EditWorkoutPage, NewWorkoutPage } from './pages/WorkoutPage'
 
 export function App() {
   const status = useSessionStatus()
@@ -24,7 +26,10 @@ export function App() {
   return (
     <Routes>
       <Route element={signedIn ? <Outlet /> : <Navigate to="/login" replace />}>
-        <Route index element={<HomePage />} />
+        <Route index element={<TodayPage />} />
+        <Route path="goal" element={<GoalPage />} />
+        <Route path="workouts/new" element={<NewWorkoutPage />} />
+        <Route path="workouts/:workoutId" element={<EditWorkoutPage />} />
       </Route>
       <Route element={signedIn ? <Navigate to="/" replace /> : <Outlet />}>
         <Route path="login" element={<LoginPage />} />
