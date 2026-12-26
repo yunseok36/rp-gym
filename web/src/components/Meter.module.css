@@ -1,0 +1,7 @@
+.meter { --plate: var(--red); }
+.meter[data-metric='ACTIVE_MINUTES'] { --plate: var(--blue); }
+.meter[data-metric='ACTIVE_CALORIES'] { --plate: var(--green); }
+.figures { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-bottom: 6px; }
+.figures strong { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; }
+.bar { height: 22px; overflow: hidden; border-radius: 5px; background: var(--track); }
+.bar div { height: 100%; border-radius: 5px; background: var(--plate); }

@@ -1,0 +1,16 @@
+.character { padding: 18px 18px 16px; border-radius: 10px; background: var(--ink); color: var(--bg); }
+.character p { margin: 0; }
+.character strong { margin-right: 6px; font-size: 30px; line-height: 1.2; letter-spacing: -0.02em; }
+.xp { height: 14px; margin: 10px 0 8px; overflow: hidden; border-radius: 5px; background: var(--muted); }
+.xp div { height: 100%; background: var(--yellow); }
+.section { margin-top: 32px; }
+.section h2 { margin: 0 0 8px; font-size: 20px; }
+.section > p { margin: 0 0 8px; }
+.title { margin: 0 0 6px; font-size: 18px; font-weight: 700; }
+.note { color: var(--muted); }
+.section > .note { margin: 10px 0 0; }
+.suggestions { margin: 0; padding: 0; list-style: none; }
+.suggestions li { padding: 16px 0; border-top: 1px solid var(--track); }
+.suggestions .note { margin: 0; }
+.actions { display: flex; gap: 8px; margin-top: 12px; }
+.actions button { min-height: 48px; }

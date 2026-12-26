@@ -19,3 +19,8 @@ Refresh Token 쿠키에는 `Secure`가 붙는다. Chrome은 `localhost`에서 �
 - 서버에 연결하지 못한 것과 로그인이 끝난 것을 구분한다. 연결 문제로는 로그아웃시키지 않는다.
 
 토큰의 규칙은 [`user-service/docs/auth-token.md`](../user-service/docs/auth-token.md)에 있다.
+
+## 퀘스트 (`src/game/game.ts`)
+
+- 운동을 저장하면 제안, 진행도, XP는 Kafka를 거쳐 조금 뒤에 바뀐다. 그래서 저장한 뒤 30초 동안만 3초마다 다시 불러온다.
+- 진행 중이던 퀘스트가 마감 전에 사라지면 완료로 보고 알린다. 앱을 닫은 사이에 완료된 퀘스트는 알리지 않는다.
