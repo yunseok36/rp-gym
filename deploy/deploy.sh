@@ -328,13 +328,11 @@ docker compose -f "${COMPOSE_FILE}" up -d \
     postgres-game \
     postgres-notification \
     kafka \
-    kafka-ui \
     redis \
     prometheus \
     grafana \
     loki \
-    alloy \
-    zipkin
+    alloy
 
 # 신규 환경 실행
 echo "Build & Start ${TARGET}"

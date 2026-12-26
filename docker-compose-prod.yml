@@ -1,9 +1,15 @@
+# 메모리 8GB 서버 기준. mem_limit은 컨테이너 하나가 서버 전체의 메모리를 다 쓰지 못하게 막는다
+# 힙은 mem_limit의 절반까지 쓰고, 나머지는 클래스 정보와 스레드 등에 남긴다
+# 힙이 부족하면 프로세스를 끝내고, restart 설정에 따라 다시 시작한다
+x-java-options: &java-options "-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
+
 services:
 
   # PostgreSQL
   postgres-user:
     image: postgres:16
     container_name: rp-gym-postgres-user
+    mem_limit: 160m
     restart: unless-stopped
 
     environment:
@@ -26,6 +32,7 @@ services:
   postgres-health:
     image: postgres:16
     container_name: rp-gym-postgres-health
+    mem_limit: 160m
     restart: unless-stopped
 
     environment:
@@ -48,6 +55,7 @@ services:
   postgres-game:
     image: postgres:16
     container_name: rp-gym-postgres-game
+    mem_limit: 160m
     restart: unless-stopped
 
     environment:
@@ -70,6 +78,7 @@ services:
   postgres-notification:
     image: postgres:16
     container_name: rp-gym-postgres-notification
+    mem_limit: 160m
     restart: unless-stopped
 
     environment:
@@ -93,9 +102,12 @@ services:
   kafka:
     image: apache/kafka:4.3.1
     container_name: rp-gym-kafka
+    mem_limit: 640m
     restart: unless-stopped
 
     environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx384m"
+
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
 
@@ -121,11 +133,14 @@ services:
     networks:
       - shared-network
 
-  # Kafka UI
+  # Kafka UI. 평소에는 끄고 필요할 때만 켠다
+  # docker compose -f docker-compose-prod.yml --profile tools up -d kafka-ui
   kafka-ui:
     image: provectuslabs/kafka-ui:v0.7.2
     container_name: rp-gym-kafka-ui
+    mem_limit: 512m
     restart: unless-stopped
+    profiles: ["tools"]
 
     environment:
       KAFKA_CLUSTERS_0_NAME: rp-gym
@@ -147,6 +162,7 @@ services:
   redis:
     image: redis:8.8.2
     container_name: rp-gym-redis
+    mem_limit: 96m
     restart: unless-stopped
 
     command:
@@ -164,6 +180,7 @@ services:
   prometheus:
     image: prom/prometheus:v3.14.0
     container_name: rp-gym-prometheus
+    mem_limit: 256m
     restart: unless-stopped
 
     volumes:
@@ -188,6 +205,7 @@ services:
   grafana:
     image: grafana/grafana:13.2.2
     container_name: rp-gym-grafana
+    mem_limit: 512m
     restart: unless-stopped
 
     environment:
@@ -227,6 +245,7 @@ services:
   loki:
     image: grafana/loki:3.7.0
     container_name: rp-gym-loki
+    mem_limit: 256m
     restart: unless-stopped
 
     volumes:
@@ -250,6 +269,7 @@ services:
   alloy:
     image: grafana/alloy:v1.19.2
     container_name: rp-gym-alloy
+    mem_limit: 256m
     restart: unless-stopped
 
     volumes:
@@ -264,11 +284,14 @@ services:
     networks:
       - shared-network
 
-  # Zipkin
+  # Zipkin. 평소에는 끄고 필요할 때만 켠다. 켤 때는 TRACING_SAMPLING_PROBABILITY도 0보다 크게 바꾼다
+  # docker compose -f docker-compose-prod.yml --profile tools up -d zipkin
   zipkin:
     image: openzipkin/zipkin:3.6.1
     container_name: rp-gym-zipkin
+    mem_limit: 512m
     restart: unless-stopped
+    profiles: ["tools"]
 
     environment:
       HEALTHCHECK_IP: 127.0.0.1
@@ -290,9 +313,11 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-eureka-blue
+    mem_limit: 320m
     restart: unless-stopped
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_HOST: eureka-server-blue
 
     expose:
@@ -315,9 +340,11 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-eureka-green
+    mem_limit: 320m
     restart: unless-stopped
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_HOST: eureka-server-green
 
     expose:
@@ -340,10 +367,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-gateway-blue
+    mem_limit: 384m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_SERVER_URL: http://eureka-server-blue:19000/eureka/
       JWT_SECRET: ${JWT_SECRET}
 
@@ -381,10 +410,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-gateway-green
+    mem_limit: 384m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       EUREKA_SERVER_URL: http://eureka-server-green:19000/eureka/
       JWT_SECRET: ${JWT_SECRET}
 
@@ -422,10 +453,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-user-blue
+    mem_limit: 448m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-user:5432/user_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -475,10 +508,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-user-green
+    mem_limit: 448m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-user:5432/user_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -528,10 +563,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-health-blue
+    mem_limit: 512m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-health:5432/health_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -576,10 +613,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-health-green
+    mem_limit: 512m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-health:5432/health_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -624,10 +663,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-game-blue
+    mem_limit: 512m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-game:5432/game_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -675,10 +716,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-game-green
+    mem_limit: 512m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-game:5432/game_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -726,10 +769,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-notification-blue
+    mem_limit: 448m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-notification:5432/notification_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -775,10 +820,12 @@ services:
       dockerfile: ../../Dockerfile
 
     container_name: rp-gym-notification-green
+    mem_limit: 448m
     restart: unless-stopped
     stop_grace_period: 40s
 
     environment:
+      JAVA_TOOL_OPTIONS: *java-options
       POSTGRES_URL: jdbc:postgresql://postgres-notification:5432/notification_db
       POSTGRES_USERNAME: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -821,6 +868,7 @@ services:
   nginx:
     image: nginx:1.31.6
     container_name: rp-gym-nginx
+    mem_limit: 64m
     restart: unless-stopped
 
     environment:
