@@ -20,7 +20,7 @@ public class RefreshTokenStore {
     // userId가 발급받은 refreshToken 값들을 모아두는 역인덱스(Set).
     // refresh-token:{token} -> userId는 정방향 조회만 가능해서, 회원 탈퇴 시 "이 userId가 가진 모든 토큰"을 KEYS/SCAN 없이 찾기 위해 필요
     private static final String OWNER_KEY_PREFIX = "refresh-token-owner:";
-    private static final Duration TTL = Duration.ofDays(7); //Refresh Token 만료시간(7일)
+    public static final Duration TTL = Duration.ofDays(7); //Refresh Token 만료시간(7일)
 
     /*
      * 기존 refreshToken 존재 확인 + 삭제 + 새 refreshToken 저장을 한 번의 Redis 명령으로 묶는다.
@@ -92,6 +92,10 @@ public class RefreshTokenStore {
     // 재발급/로그아웃 시 refreshToken으로 소유자 userId를 조회한다.
     // 만료/이미 폐기됨/존재한 적 없음을 여기서 구분하지 않는다 (모두 빈 값)
     public Optional<UUID> findUserId(String refreshToken) {
+        // 쿠키 없이 온 요청은 존재하지 않는 토큰과 똑같이 다룬다
+        if (refreshToken == null) {
+            return Optional.empty();
+        }
         String userId = redisTemplate.opsForValue().get(KEY_PREFIX + refreshToken);
         return Optional.ofNullable(userId).map(UUID::fromString);
     }
