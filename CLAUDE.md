@@ -59,7 +59,7 @@ Testcontainers 테스트는 Docker Desktop이 켜져 있어야 한다.
 - [x] **2. 안정성 개선**: 409 누락 재현·수정, 목표 조회를 트랜잭션 밖으로 이동, k6 전후 측정
 - [x] **3. 직접 입력**: 운동 1건 입력, 수정, 삭제
 - [x] **4. 웹용 퀘스트**: 대기 중인 제안 목록, 수락·거절 API
-- [ ] **5. 웹 화면**: React + TypeScript, 휴대폰 화면 기준
+- [x] **5. 웹 화면**: React + TypeScript, 휴대폰 화면 기준
 - [ ] **6. 배포·운영**: AWS 배포, 모니터링, 에러 알림
 - [ ] **7. 실사용·정리**: 지인 사용, README와 포트폴리오
 
@@ -71,4 +71,3 @@ Testcontainers 테스트는 Docker Desktop이 켜져 있어야 한다.
 - `HealthSummaryConcurrencyTest`는 H2에서 돈다. "위반 9건" 단언은 타이밍에 따라 깨질 수 있다.
 - `@Async` 스레드 풀을 따로 설정하지 않아, Gemini가 느리면 제안 작업이 대기열에 쌓일 수 있다.
 - Gemini 주소가 `GeminiQuestSuggestionAdapter`에 상수로 고정돼 있어 가짜 서버로 바꾸려면 설정값으로 빼야 한다.
-- 루트 `.gitignore`의 마지막 줄이 깨져 있어 `nginx/service-url.inc`와 `gradle.properties`가 무시되지 않을 수 있다.
