@@ -1,0 +1,17 @@
+.field { display: grid; gap: 6px; }
+.field label { font-size: 15px; font-weight: 600; }
+.field input {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  background: var(--field);
+  color: inherit;
+  /* 16px보다 작으면 iPhone이 입력할 때 화면을 확대한다 */
+  font: inherit;
+}
+.field input[aria-invalid] { border-color: var(--error); }
+.hint, .error { margin: 0; font-size: 14px; }
+.hint { color: var(--muted); }
+.error { color: var(--error); }

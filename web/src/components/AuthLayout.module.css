@@ -1,0 +1,23 @@
+.page { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.banner {
+  position: relative;
+  height: clamp(170px, 30dvh, 280px);
+  padding: calc(20px + env(safe-area-inset-top)) 20px 0;
+  overflow: hidden;
+  background: var(--yellow);
+  color: #1b1a18;
+}
+.banner p { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+.banner svg { position: absolute; right: 0; bottom: 0; height: 78%; overflow: visible; }
+.content {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+}
+.content h1 { margin: 0 0 20px; font-size: 30px; line-height: 1.15; letter-spacing: -0.02em; }
+.content form { display: grid; gap: 16px; }
+.content form button { margin-top: 4px; }
+.formError { margin: 0; color: var(--error); font-size: 15px; }
+.switch { margin: 20px 0 0; text-align: center; color: var(--muted); }
+.switch a { display: inline-block; padding: 10px 6px; color: var(--ink); font-weight: 700; }

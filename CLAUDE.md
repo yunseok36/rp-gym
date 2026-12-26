@@ -41,6 +41,13 @@
 docker compose -f docker-compose-develop.yml up -d postgres-health kafka
 .\gradlew.bat :health-service:test
 .\gradlew.bat :health-service:bootRun
+
+cd web
+npm ci
+npm run dev        # http://localhost:5173, /api는 Gateway(19001)로 전달
+npm run typecheck
+npm test
+npm run build
 ```
 
 Testcontainers 테스트는 Docker Desktop이 켜져 있어야 한다.
