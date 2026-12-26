@@ -1,0 +1,39 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { ApiError } from '../api/ApiError'
+import formStyles from '../components/AuthLayout.module.css'
+import { Button } from '../components/Button'
+import { Field } from '../components/Field'
+import { Page } from '../components/Page'
+import { DEFAULT_GOAL, goalQuery, registerGoal } from '../health/health'
+import { readNumbers } from './numbers'
+import { useSubmit } from './useSubmit'
+
+export function GoalPage() {
+  const navigate = useNavigate()
+  const client = useQueryClient()
+  const { onSubmit, pending, fields, formError } = useSubmit(async (form) => {
+    let notice = '목표를 정했습니다.'
+    try {
+      await registerGoal(readNumbers(form, ['stepGoal', 'activeMinutesGoal', 'activeCaloriesGoal']))
+    } catch (e) {
+      // 이미 등록했다면(다른 탭, 응답을 못 받은 뒤 재시도) 등록된 목표를 보여 준다
+      if (!(e instanceof ApiError && e.code === 'DAILY_GOAL_ALREADY_EXISTS')) throw e
+      notice = e.message
+    }
+    await client.invalidateQueries({ queryKey: goalQuery.queryKey })
+    navigate('/', { replace: true, state: { notice } })
+  })
+
+  return (
+    <Page title="하루 목표">
+      <form onSubmit={onSubmit} noValidate>
+        <Field label="걸음 (보)" name="stepGoal" inputMode="numeric" autoComplete="off" defaultValue={DEFAULT_GOAL.stepGoal} error={fields.stepGoal} />
+        <Field label="활동 시간 (분)" name="activeMinutesGoal" inputMode="numeric" autoComplete="off" defaultValue={DEFAULT_GOAL.activeMinutesGoal} error={fields.activeMinutesGoal} />
+        <Field label="칼로리 (kcal)" name="activeCaloriesGoal" inputMode="numeric" autoComplete="off" defaultValue={DEFAULT_GOAL.activeCaloriesGoal} error={fields.activeCaloriesGoal} />
+        {formError && <p role="alert" className={formStyles.formError}>{formError}</p>}
+        <Button type="submit" disabled={pending}>{pending ? '저장하는 중' : '저장'}</Button>
+      </form>
+    </Page>
+  )
+}

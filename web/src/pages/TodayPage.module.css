@@ -1,0 +1,26 @@
+.notice { margin: 0 0 20px; padding: 12px 14px; border: 1.5px solid var(--line); border-radius: 10px; }
+.goal { margin: 0 0 28px; padding: 16px; border-radius: 10px; background: var(--ink); color: var(--bg); }
+.goal p { margin: 0 0 4px; }
+.goal a { display: inline-block; padding: 10px 0; color: inherit; font-weight: 700; }
+.done { margin: 0 0 16px; font-size: 20px; font-weight: 700; }
+.metrics, .list { margin: 0; padding: 0; list-style: none; }
+.metrics { display: grid; gap: 22px; }
+.metrics li { --plate: var(--red); }
+.metrics li[data-type='ACTIVE_MINUTES'] { --plate: var(--blue); }
+.metrics li[data-type='ACTIVE_CALORIES'] { --plate: var(--green); }
+.figures { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; margin-bottom: 6px; }
+.figures strong { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; }
+.bar { height: 22px; overflow: hidden; border-radius: 5px; background: var(--track); }
+.bar div { height: 100%; border-radius: 5px; background: var(--plate); }
+.workouts { margin-top: 36px; }
+.workouts h2 { margin: 0 0 8px; font-size: 20px; }
+.list li { border-top: 1px solid var(--track); }
+.list a {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px;
+  min-height: 56px; padding: 8px 0; color: inherit; text-decoration: none;
+}
+.add {
+  display: grid; place-content: center; min-height: 52px; margin-top: 16px;
+  border-radius: 10px; background: var(--red); color: #fff; font-weight: 700; text-decoration: none;
+}
+.add:active { background: var(--red-deep); }

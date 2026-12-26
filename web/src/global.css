@@ -6,8 +6,11 @@
   --line: light-dark(#a19c93, #6b665d);
   --field: light-dark(#ffffff, #22201d);
   --error: light-dark(#b01525, #ff8f94);
+  --track: light-dark(#e6e2da, #38342e);
   --red: #c8202f;
   --red-deep: #a11623;
+  --blue: light-dark(#1f55b5, #4d82e0);
+  --green: light-dark(#1d8a4e, #2fa765);
   --yellow: #f6c51b;
 }
 *, *::before, *::after { box-sizing: border-box; }

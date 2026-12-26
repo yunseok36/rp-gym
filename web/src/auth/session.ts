@@ -59,6 +59,8 @@ async function requestNewToken(): Promise<boolean> {
   const response = await send('/users/refresh', { method: 'POST', keepalive: true })
   // 401: 만료되거나 폐기된 토큰, 403: 정지된 계정
   if (response.status === 401 || response.status === 403) {
+    // 본문을 읽지 않고 두면 브라우저가 요청을 끝내지 않는다
+    void response.body?.cancel()
     update(null, 'signedOut')
     return false
   }
