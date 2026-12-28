@@ -1,0 +1,2 @@
+# Nginx 컨테이너가 시작할 때 .env의 DOMAIN으로 채워 /etc/nginx/conf.d/server-name.inc를 만든다
+server_name ${DOMAIN};

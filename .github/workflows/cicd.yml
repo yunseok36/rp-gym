@@ -326,6 +326,7 @@ jobs:
       - name: Create EC2 environment file
         shell: bash
         env:
+          DOMAIN: ${{ secrets.DOMAIN }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -346,6 +347,7 @@ jobs:
           trap 'rm -f "$ENV_FILE"' EXIT
 
           VARS=(
+            DOMAIN
             JWT_SECRET
             POSTGRES_PASSWORD
             GEMINI_API_KEY
@@ -430,6 +432,7 @@ jobs:
             -i ~/.ssh/ec2.pem \
             ubuntu@${{ secrets.EC2_HOST }} \
             "mkdir -p /home/ubuntu/rp-gym/nginx/docker-entrypoint.d \
+                      /home/ubuntu/rp-gym/nginx/templates \
                       /home/ubuntu/rp-gym/monitoring/prometheus \
                       /home/ubuntu/rp-gym/monitoring/loki \
                       /home/ubuntu/rp-gym/monitoring/alloy \
@@ -446,6 +449,11 @@ jobs:
             -i ~/.ssh/ec2.pem \
             nginx/nginx.conf \
             ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/nginx/nginx.conf
+
+          scp \
+            -i ~/.ssh/ec2.pem \
+            nginx/templates/server-name.inc.template \
+            ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/nginx/templates/server-name.inc.template
 
           scp \
             -i ~/.ssh/ec2.pem \
