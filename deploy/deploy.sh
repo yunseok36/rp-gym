@@ -9,6 +9,8 @@ DRAIN_SECONDS=10
 NGINX_READY_RETRIES=15
 NGINX_READY_INTERVAL=2
 TARGET_HEALTH_STABLE_CHECKS=3
+ROUTE_READY_RETRIES=45
+ROUTE_READY_INTERVAL=2
 
 cd "${PROJECT_PATH}"
 
@@ -251,6 +253,47 @@ wait_for_target_gateway() {
     return 1
 }
 
+# 신규 Gateway가 모든 서비스로 요청을 보낼 수 있는지 확인
+# Gateway는 서비스 목록을 30초마다 받으므로, health가 정상이어도 아직 서비스를 못 찾아 503을 줄 수 있다
+# 로그인 없이 부를 수 있는 API 문서를 Gateway를 거쳐 불러 본다. 이 주소는 Nginx가 외부에 열지 않는다
+wait_for_target_routes() {
+    local CONTAINER="rp-gym-gateway-${TARGET}"
+    local SERVICE
+    local HTTP_CODE
+    local NOT_READY
+
+    echo "Waiting for gateway-${TARGET} routes..."
+
+    for ((i=1; i<=ROUTE_READY_RETRIES; i++)); do
+        NOT_READY=""
+
+        for SERVICE in user health game notification; do
+            HTTP_CODE=$(docker exec "${CONTAINER}" curl \
+                --max-time 10 \
+                -s \
+                -o /dev/null \
+                -w "%{http_code}" \
+                "http://localhost:19001/v3/api-docs/${SERVICE}" 2>/dev/null || true)
+
+            if [ "${HTTP_CODE}" != "200" ]; then
+                NOT_READY="${NOT_READY} ${SERVICE}(${HTTP_CODE:-000})"
+            fi
+        done
+
+        if [ -z "${NOT_READY}" ]; then
+            echo "All routes are ready. (attempt ${i}/${ROUTE_READY_RETRIES})"
+            return 0
+        fi
+
+        echo "Routes are not ready:${NOT_READY} (attempt ${i}/${ROUTE_READY_RETRIES})"
+
+        sleep "${ROUTE_READY_INTERVAL}"
+    done
+
+    echo "Target routes failed to become ready."
+    return 1
+}
+
 # 이전 Gateway 상태 확인
 wait_for_previous_gateway() {
     local CONTAINER="rp-gym-gateway-${BEFORE}"
@@ -360,6 +403,20 @@ if ! docker compose -f "${COMPOSE_FILE}" up -d \
 fi
 
 echo "Target environment is healthy."
+
+# 아직 전환하기 전이므로 실패하면 신규 환경만 멈춘다. 사용자는 계속 이전 환경을 쓴다
+if ! wait_for_target_routes; then
+    docker compose -f "${COMPOSE_FILE}" logs \
+        --tail=100 \
+        "${TARGET_SERVICES[@]}" || true
+
+    echo "Stopping failed target environment."
+
+    docker compose -f "${COMPOSE_FILE}" stop \
+        "${TARGET_SERVICES[@]}" || true
+
+    exit 1
+fi
 
 # Nginx 대상 환경 전환
 echo "Switch Nginx to gateway-${TARGET}"
