@@ -11,6 +11,8 @@ NGINX_READY_INTERVAL=2
 TARGET_HEALTH_STABLE_CHECKS=3
 ROUTE_READY_RETRIES=45
 ROUTE_READY_INTERVAL=2
+CERTIFICATE_RETRIES=60
+CERTIFICATE_INTERVAL=2
 
 cd "${PROJECT_PATH}"
 
@@ -30,6 +32,7 @@ if [ ! -f "${ENV_FILE}" ]; then
 fi
 
 for VAR in \
+    DOMAIN \
     ZIPKIN_UI_USER \
     ZIPKIN_UI_PASSWORD_HASH \
     KAFKA_UI_USER \
@@ -45,6 +48,8 @@ do
         exit 1
     fi
 done
+
+DOMAIN=$(grep -E '^DOMAIN=' "${ENV_FILE}" | cut -d= -f2- | tr -d "'")
 
 echo "Blue-Green Deploy Start"
 
@@ -325,13 +330,40 @@ wait_for_previous_gateway() {
 }
 
 # Nginx를 거친 응답 코드
+# DNS와 관계없이 이 서버를 확인하도록 도메인을 127.0.0.1로 고정한다
+# 인증서가 유효한지는 새 버전이 정상인지와 별개이므로 여기서는 검사하지 않는다(-k)
 nginx_status() {
     curl \
         --max-time 2 \
         -s \
+        -k \
+        --resolve "${DOMAIN}:443:127.0.0.1" \
         -o /dev/null \
         -w "%{http_code}" \
-        "http://localhost$1" || true
+        "https://${DOMAIN}$1" || true
+}
+
+# 첫 배포에서는 Nginx가 켜진 뒤에 인증서를 발급받는다. 그 전에는 HTTPS 연결이 되지 않으므로 기다린다
+wait_for_certificate() {
+    local HTTP_CODE
+
+    echo "Waiting for HTTPS certificate..."
+
+    for ((i=1; i<=CERTIFICATE_RETRIES; i++)); do
+        HTTP_CODE=$(nginx_status /)
+
+        if [ "${HTTP_CODE:-000}" != "000" ]; then
+            echo "HTTPS is available. (attempt ${i}/${CERTIFICATE_RETRIES})"
+            return 0
+        fi
+
+        sleep "${CERTIFICATE_INTERVAL}"
+    done
+
+    echo "HTTPS certificate is not available."
+    echo "Check that ${DOMAIN} points to this server and that ports 80 and 443 are open."
+    docker logs --tail=30 rp-gym-nginx || true
+    return 1
 }
 
 # Nginx 트래픽 확인
@@ -498,7 +530,7 @@ fi
 # Nginx 트래픽 검증
 echo "Verify Nginx traffic"
 
-if ! wait_for_nginx_traffic; then
+if ! wait_for_certificate || ! wait_for_nginx_traffic; then
     echo "Nginx traffic verification failed."
 
     if ! rollback; then
