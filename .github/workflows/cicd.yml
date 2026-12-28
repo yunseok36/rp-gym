@@ -564,9 +564,14 @@ jobs:
             web-files/. \
             ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/deploy/${TARGET}/web/
 
-      # deploy.sh 전달
+      # deploy.sh와 앱 이미지를 만드는 Dockerfile 전달
       - name: Upload deploy script
         run: |
+          scp \
+            -i ~/.ssh/ec2.pem \
+            deploy/Dockerfile \
+            ubuntu@${{ secrets.EC2_HOST }}:/home/ubuntu/rp-gym/deploy/Dockerfile
+
           scp \
             -i ~/.ssh/ec2.pem \
             deploy/deploy.sh \
